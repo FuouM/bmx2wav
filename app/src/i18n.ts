@@ -38,9 +38,20 @@ export function L(key: StringKey, ...args: unknown[]): string {
 const APP_STRINGS = {
   addFolder: { en: "Add folder...", ja: "フォルダを追加..." },
   addFiles: { en: "Add files...", ja: "ファイルを追加..." },
+  addArchive: { en: "Open archive (zip / 7z / rar)...", ja: "アーカイブを開く (zip / 7z / rar)..." },
+  archiveNotice: {
+    en: "Opened from an archive, read-only. Converted files are kept in the browser; save them with Download or Download all as ZIP.",
+    ja: "アーカイブから開いたので読み取り専用です。変換したファイルはブラウザに保持されるので、ダウンロードか「すべて ZIP でダウンロード」で保存して下さい。",
+  },
+  openingArchive: { en: "Opening %s...", ja: "%s を開いています..." },
+  openingArchiveCount: { en: "Opening %s... %d files", ja: "%s を開いています... %d ファイル" },
+  archiveFailed: { en: "%s could not be opened.\n\n%s", ja: "%s を開けませんでした。\n\n%s" },
+  archiveNoBms: { en: "%s has no BMS files.", ja: "%s に BMS ファイルがありません。" },
+  downloadAllZip: { en: "Download all as ZIP", ja: "すべて ZIP でダウンロード" },
+  zipping: { en: "Making the ZIP... %d / %d", ja: "ZIP を作成中... %d / %d" },
   dropHere: {
-    en: "Drop BMS folders here, or use Add folder. Audio files are read from the BMS's folder, so add whole folders.",
-    ja: "BMS のフォルダをここにドロップするか、「フォルダを追加」を使って下さい。音声ファイルは BMS と同じフォルダから読むので、フォルダごと追加して下さい。",
+    en: "Drop BMS folders or .zip / .7z / .rar packages here, or use Add folder. Audio files are read from the BMS's folder, so add whole folders.",
+    ja: "BMS のフォルダや .zip / .7z / .rar のパッケージをここにドロップするか、「フォルダを追加」を使って下さい。音声ファイルは BMS と同じフォルダから読むので、フォルダごと追加して下さい。",
   },
   dropActive: { en: "Drop to add", ja: "ドロップして追加" },
   readOnlyNotice: {

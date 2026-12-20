@@ -22,8 +22,16 @@ node packages/cli/src/main.ts convert path/to/song.bms            # writes song.
 node packages/cli/src/main.ts convert *.bme --ogg --quality 0.6 -q
 node packages/cli/src/main.ts convert song.bms -p bmx2wav.ini --set NormalizeKind=Peak --log convert.log
 node packages/cli/src/main.ts search D:/BMS --method maxlevel --tsv > list.tsv
+node packages/cli/src/main.ts convert pack.7z                     # every chart in it, to pack/ next to it
+node packages/cli/src/main.ts convert pack.zip/Song/a.bms other.rar --zip out.zip   # outputs into one zip
 node packages/cli/src/main.ts help
 ```
+
+An archive (`.zip`, `.7z`, `.rar`) is opened in memory, not extracted to disk. What would be written
+inside it goes to a folder named after it next to it (`pack.zip` gives `pack/Song/a.wav`). `--zip
+<file>` puts every output into one zip instead (`pack/Song/a.wav` inside it). Zip names that are not
+marked UTF-8 are read as UTF-8 when they are valid UTF-8 and as Shift_JIS otherwise, like the BMS
+text; `--name-encoding euc-kr` (or any other encoding name) overrides that.
 
 `-p` reads the `[ConvertParameter]` section of an INI written by BMX2WAV 2 (or by `bmx2wav param --write`).
 Files are found the way Windows finds them: `\` and `/` both work and letter case does not matter.
@@ -68,6 +76,35 @@ sounds are read from beside each chart, as before.
   browser's local storage. **Save settings** downloads the parameter as the original's INI;
   **Load settings** reads one, UTF-8 or the Shift_JIS files BMX2WAV 2 wrote.
 
+### Archives
+
+**Open archive** (File menu, the button by Folders, or dropping a `.zip`, `.7z` or `.rar` on the
+window; **Add files** takes them too) opens a BMS package without unpacking it first. The archive
+becomes a read-only entry under Folders, named after the file (`/pack.zip/Song/a.bms`), and every
+chart in it is listed. Converted files go to the "Converted files" list, and **Download all as ZIP**
+(the zip button there, or the File menu) saves the whole list as one zip, with archive roots named
+without their extension (`pack/Song/a.wav`). The zip is stored, not compressed: WAV and Ogg hardly
+shrink, and storing is fast. That button also helps in Firefox and Safari, where folders are
+read-only and every result lands in the list.
+
+- **Zip** is read in place from the file: only the central directory is read when it is opened, and
+  each sound is read and inflated when the converter asks for it, so a large package is never held
+  in memory whole. The reader and writer are in `packages/core/src/archive` (deflate via
+  [fflate](https://github.com/101arrowz/fflate), MIT). They handle ZIP64, self-extracting archives,
+  Shift_JIS names without the UTF-8 flag, Info-ZIP Unicode names, and skip `__MACOSX` and
+  `.DS_Store`. Only stored and deflated entries can be read (not Deflate64, BZIP2, LZMA or
+  encrypted ones).
+- **7z and RAR** go through libarchive compiled to WebAssembly by
+  [libarchive.js](https://github.com/nika-begiashvili/libarchivejs) (MIT; libarchive is BSD). Its
+  build sets a UTF-8 locale, so Japanese names come through (libarchive-wasm, which was tried
+  first, turns them into `*`). It runs in a Web Worker, loaded only when such an archive is opened
+  (a ~1 MB wasm, ~490 kB compressed). 7z is usually one solid stream, so the whole archive is read
+  into the worker and each file is sent back as a Blob as it is extracted; the worker is ended
+  afterwards, which frees its memory. Archives over about 1.5 GB do not fit in the worker's
+  2 GB WebAssembly memory. Encrypted archives are refused.
+- **No 7z output.** libarchive.js can write 7z, but only into one buffer in WebAssembly memory
+  (the 2 GB cap again), and LZMA on WAV files is slow and saves little.
+
 ## Where the port behaves differently
 
 The port follows the C++ code closely, down to the resampling filter, the 32-bit internal sample
@@ -96,6 +133,9 @@ Everything above is covered by unit tests on synthetic charts and sounds (see `p
 The app's folder access and conversion flow are tested under Node with stand-ins for the browser's
 folder handles (`app/test`); the windows themselves were type-checked and built but not opened in a
 browser where this was written.
+Archives are tested with zips made by the port's own writer and by fflate, hand-built zips with
+Shift_JIS and Info-ZIP names, and a small 7z made with py7zr (LZMA2, solid); no real BMS package
+archive was opened, no RAR at all, and the 7z worker has not run in a browser.
 Nothing has been compared sample for sample against the Windows build of BMX2WAV 2.2.1, and no real
 BMS packages were converted, because neither the Windows program nor a song library was available
 where this was written.

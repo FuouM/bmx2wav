@@ -33,3 +33,6 @@ export function errorLevelFromString(name: string): ErrorLevel | undefined {
   const i = ERROR_LEVEL_NAMES.indexOf(name as ErrorLevelName);
   return i < 0 ? undefined : (i as ErrorLevel);
 }
+
+/** Chart files the app and the command line pick up in folders and archives. */
+export const CHART_EXTENSIONS = [".bms", ".bme", ".bml", ".pms", ".bmson"];

@@ -1,8 +1,8 @@
 // The folders the user added, as one file system for @bmx2wav/core. Every added folder is a root:
 // "/Songs/abc/abc.bms". Folders added through the File System Access API (Chrome, Edge) can be
-// written to after the user allows it; folders from a file input or a drop without handles are
-// read-only, and outputs then go to the download list instead.
-import type { DirectoryEntry, FileSystem } from "@bmx2wav/core";
+// written to after the user allows it; folders from a file input or a drop without handles, and
+// opened archives ("/pack.zip/Song/a.bms"), are read-only, and outputs then go to the download list.
+import { isArchivePath, type DirectoryEntry, type FileSystem } from "@bmx2wav/core";
 
 // File System Access API pieces that TypeScript's DOM library leaves out.
 type PermissionMode = "read" | "readwrite";
@@ -24,6 +24,8 @@ interface FileNode {
   name: string;
   handle?: FileSystemFileHandle;
   file?: File;
+  /** A file inside an archive. */
+  read?: () => Promise<Uint8Array>;
 }
 interface DirNode {
   kind: "dir";
@@ -39,6 +41,8 @@ export interface Root {
   name: string;
   /** Can be written to (a directory handle). Permission may still need asking. */
   writable: boolean;
+  /** Opened from a .zip / .7z / .rar file. */
+  archive?: boolean;
   node: DirNode;
 }
 
@@ -132,6 +136,30 @@ export class BrowserFileSystem implements FileSystem {
     return [...created.values()].map((d) => `/${d.name}`);
   }
 
+  /** Adds the files of an opened archive as a read-only root named after it. Returns its path. */
+  addArchive(name: string, files: { path: string; read: () => Promise<Uint8Array> }[]): string {
+    const rootName = this.uniqueName(name);
+    const root = newDir(rootName);
+    for (const f of files) {
+      const parts = splitPath(f.path);
+      if (parts.length === 0) continue;
+      let dir = root;
+      for (const part of parts.slice(0, -1)) {
+        let next = dir.children.get(part.toLowerCase());
+        if (next === undefined || next.kind !== "dir") {
+          next = newDir(part);
+          dir.children.set(part.toLowerCase(), next);
+        }
+        dir = next;
+      }
+      const leaf = parts[parts.length - 1]!;
+      dir.children.set(leaf.toLowerCase(), { kind: "file", name: leaf, read: f.read });
+    }
+    this.roots.set(rootName.toLowerCase(), { name: rootName, writable: false, archive: true, node: root });
+    this.onChange();
+    return `/${rootName}`;
+  }
+
   removeRoot(name: string): void {
     this.roots.delete(name.toLowerCase());
     this.onChange();
@@ -177,6 +205,7 @@ export class BrowserFileSystem implements FileSystem {
   async readFile(path: string): Promise<Uint8Array> {
     const node = await this.resolve(path);
     if (node === undefined || node.kind !== "file") throw new Error(`No such file: ${path}`);
+    if (node.read !== undefined) return node.read();
     const file = node.file ?? (await node.handle!.getFile());
     return new Uint8Array(await file.arrayBuffer());
   }
@@ -307,9 +336,10 @@ async function readEntry(entry: FileSystemEntry, prefix: string, out: { file: Fi
 
 /**
  * Adds what was dropped. Must be called inside the drop event: the items are read before the
- * first await. Returns the root paths that were added and the dropped files' own paths.
+ * first await. Returns the root paths that were added, the dropped files' own paths, and dropped
+ * archive files (.zip, .7z, .rar), which are left for the caller to open.
  */
-export function addDropped(fs: BrowserFileSystem, data: DataTransfer): Promise<{ roots: string[]; files: string[] }> {
+export function addDropped(fs: BrowserFileSystem, data: DataTransfer): Promise<{ roots: string[]; files: string[]; archives: File[] }> {
   const items = [...data.items].filter((i) => i.kind === "file");
   const handles = items.map((i) => i.getAsFileSystemHandle?.());
   const entries = items.map((i) => i.webkitGetAsEntry?.() ?? null);
@@ -317,6 +347,7 @@ export function addDropped(fs: BrowserFileSystem, data: DataTransfer): Promise<{
   return (async () => {
     const roots: string[] = [];
     const files: string[] = [];
+    const archives: File[] = [];
     const loose: { file: File; relativePath: string }[] = [];
     for (let i = 0; i < items.length; i++) {
       const handle = await handles[i]?.catch(() => null);
@@ -332,20 +363,22 @@ export function addDropped(fs: BrowserFileSystem, data: DataTransfer): Promise<{
         continue;
       }
       const file = plainFiles[i] ?? items[i]!.getAsFile();
-      if (file !== null) loose.push({ file, relativePath: file.name });
+      if (file === null) continue;
+      if (isArchivePath(file.name)) archives.push(file);
+      else loose.push({ file, relativePath: file.name });
     }
     if (loose.length > 0) {
       const added = fs.addFiles(loose, "Dropped files");
       roots.push(...added);
       for (const l of loose) files.push(`${added[0]}/${l.file.name}`);
     }
-    return { roots, files };
+    return { roots, files, archives };
   })();
 }
 
 /** Starts a download of `data` named after the last part of `path`. */
-export function download(path: string, data: Uint8Array | string, type = "application/octet-stream"): void {
-  const blob = new Blob([data as BlobPart], { type });
+export function download(path: string, data: Uint8Array | string | Blob, type = "application/octet-stream"): void {
+  const blob = data instanceof Blob ? data : new Blob([data as BlobPart], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

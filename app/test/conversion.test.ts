@@ -77,7 +77,7 @@ test("a read-only folder keeps the output for download, and the log goes there t
   assert.deepEqual(run.output(), { path: "/ReadOnly/song/song.ogg", where: "download" });
   const kept = downloads().map((d) => d.path);
   assert.deepEqual(kept, ["/ReadOnly/song/song.ogg", "/ReadOnly/log.txt"]);
-  assert.equal(new TextDecoder().decode(downloads()[0]!.data.subarray(0, 4)), "OggS");
+  assert.equal(new TextDecoder().decode(new Uint8Array(await downloads()[0]!.data.slice(0, 4).arrayBuffer())), "OggS");
 });
 
 test("the random statement tree is offered and the choice applied", async () => {

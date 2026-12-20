@@ -59,3 +59,4 @@ export * from "./script.ts";
 export * from "./columns.ts";
 export * from "./searcher.ts";
 export * from "./tools.ts";
+export * from "./archive/index.ts";

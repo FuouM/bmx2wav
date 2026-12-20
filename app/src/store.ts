@@ -3,6 +3,7 @@
 import { createSignal } from "solid-js";
 import {
   bmsonToBmsData,
+  CHART_EXTENSIONS,
   defaultParameter,
   parameterFromIni,
   parameterToIni,
@@ -19,7 +20,7 @@ export interface Entry extends ListEntry {
   id: number;
 }
 
-export const BMS_EXTENSIONS = [".bms", ".bme", ".bml", ".pms", ".bmson"];
+export const BMS_EXTENSIONS = CHART_EXTENSIONS;
 
 export const fs = new BrowserFileSystem();
 const [rootsVersion, setRootsVersion] = createSignal(0);
@@ -169,13 +170,16 @@ export function removeRoot(name: string): void {
 export interface PendingDownload {
   id: number;
   path: string;
-  data: Uint8Array;
+  /** Kept as a Blob, which browsers can hold outside the page's memory. */
+  data: Blob;
+  size: number;
 }
 let nextDownload = 1;
 const [downloads, setDownloads] = createSignal<PendingDownload[]>([]);
 export { downloads };
 export function keepForDownload(path: string, data: Uint8Array): void {
-  setDownloads((list) => [...list.filter((d) => d.path !== path), { id: nextDownload++, path, data }]);
+  const blob = new Blob([data as BlobPart]);
+  setDownloads((list) => [...list.filter((d) => d.path !== path), { id: nextDownload++, path, data: blob, size: data.length }]);
 }
 export function clearDownloads(): void {
   setDownloads([]);

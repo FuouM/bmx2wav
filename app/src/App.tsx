@@ -1,7 +1,7 @@
 // The main window: menu bar, tool bar, the added folders, the BMS list and the status bar, with the
 // dialogs it opens. Mirrors the original's main window (main_window.cpp).
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { defaultParameter, errorText, fullPathColumn, Path, VERSION, type ConvertParameter, type RandomTreeNode } from "@bmx2wav/core";
+import { defaultParameter, errorText, fullPathColumn, isArchivePath, Path, VERSION, type ConvertParameter, type RandomTreeNode } from "@bmx2wav/core";
 import { Banner, Button, DropZone, EmptyState, Icon, Modal, Select } from "soulwindow/solid";
 import { MenuBar, type MenuDef, type MenuItemDef } from "soulwindow/solid/pro";
 import { A, L, language } from "./i18n.ts";
@@ -31,6 +31,7 @@ import {
   type Entry,
 } from "./store.ts";
 import { addDropped, download } from "./browser-fs.ts";
+import { openArchiveFile, zipFileName, zipKept } from "./archive.ts";
 import { ConversionRun } from "./conversion.ts";
 import { EntryList, type SortState } from "./components/EntryList.tsx";
 import { ContextMenu } from "./components/ContextMenu.tsx";
@@ -89,6 +90,9 @@ export function App() {
   const [dragging, setDragging] = createSignal(false);
   let folderInput: HTMLInputElement | undefined;
   let fileInput: HTMLInputElement | undefined;
+  let archiveInput: HTMLInputElement | undefined;
+  /** What is being opened or zipped, for the menu bar's busy note. */
+  const [working, setWorking] = createSignal<string | undefined>(undefined);
 
   const entryById = (id: number | undefined) => entries().find((e) => e.id === id);
   const one = () => selectedEntries()[0];
@@ -106,18 +110,56 @@ export function App() {
       if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
     }
   };
+  /** Opens archives one by one, each as a read-only root, and lists their charts. */
+  const addArchives = async (files: File[]) => {
+    for (const file of files) {
+      setWorking(A("openingArchive", file.name));
+      try {
+        const contents = await openArchiveFile(file, (n) => setWorking(A("openingArchiveCount", file.name, n)));
+        const root = fs.addArchive(file.name, contents);
+        const added = await addPaths([root]);
+        if (added.length === 0 && !entries().some((e) => e.path.startsWith(`${root}/`))) await messageBox(A("archiveNoBms", file.name), "BMX2WAV");
+      } catch (e) {
+        await messageBox(A("archiveFailed", file.name, errorText(e)), "BMX2WAV");
+      } finally {
+        setWorking(undefined);
+      }
+    }
+  };
   const addFromInput = async (input: HTMLInputElement) => {
-    const files = [...(input.files ?? [])].map((file) => ({ file, relativePath: file.webkitRelativePath || file.name }));
+    const all = [...(input.files ?? [])].map((file) => ({ file, relativePath: file.webkitRelativePath || file.name }));
     input.value = "";
-    const roots = fs.addFiles(files);
-    const loose = files.filter((f) => !f.relativePath.includes("/")).map((f) => `${roots[0]}/${f.file.name}`);
-    await addPaths(loose.length > 0 ? loose : roots);
+    // Archives picked as files are opened; archives inside a picked folder are left alone.
+    const archives = all.filter((f) => !f.relativePath.includes("/") && isArchivePath(f.file.name)).map((f) => f.file);
+    const files = all.filter((f) => !archives.includes(f.file));
+    if (files.length > 0) {
+      const roots = fs.addFiles(files);
+      const loose = files.filter((f) => !f.relativePath.includes("/")).map((f) => `${roots[0]}/${f.file.name}`);
+      await addPaths(loose.length > 0 ? loose : roots);
+    }
+    await addArchives(archives);
   };
   const onDrop = (ev: DragEvent) => {
     ev.preventDefault();
     setDragging(false);
     if (ev.dataTransfer === null) return;
-    void addDropped(fs, ev.dataTransfer).then(({ roots, files }) => addPaths(files.length > 0 ? [...roots.filter((r) => !files.some((f) => f.startsWith(`${r}/`))), ...files] : roots));
+    void addDropped(fs, ev.dataTransfer).then(async ({ roots, files, archives }) => {
+      if (roots.length > 0) await addPaths(files.length > 0 ? [...roots.filter((r) => !files.some((f) => f.startsWith(`${r}/`))), ...files] : roots);
+      await addArchives(archives);
+    });
+  };
+
+  // ── Downloads ──
+  const downloadAllZip = async () => {
+    const list = downloads();
+    if (list.length === 0) return;
+    setWorking(A("zipping", 0, list.length));
+    try {
+      const zip = await zipKept(list, (n) => setWorking(A("zipping", n, list.length)));
+      download(zipFileName(list.map((d) => d.path)), zip);
+    } finally {
+      setWorking(undefined);
+    }
   };
 
   // ── Parameters ──
@@ -210,6 +252,9 @@ export function App() {
       items: [
         { label: A("addFolder"), shortcut: "Ctrl+O", action: () => void addFolder() },
         { label: A("addFiles"), action: () => fileInput?.click() },
+        { label: A("addArchive"), action: () => archiveInput?.click() },
+        "separator",
+        { label: A("downloadAllZip"), disabled: downloads().length === 0 || working() !== undefined, action: () => void downloadAllZip() },
       ],
     },
     {
@@ -318,10 +363,12 @@ export function App() {
           </>
         }
       >
-        <Show when={busy()}>
-          <span class="ds-muted">
-            <Icon name="arrow-repeat" spin /> {A("parsing")}
-          </span>
+        <Show when={working() ?? (busy() ? A("parsing") : undefined)}>
+          {(text) => (
+            <span class="ds-muted">
+              <Icon name="arrow-repeat" spin /> {text()}
+            </span>
+          )}
         </Show>
       </MenuBar>
 
@@ -372,14 +419,15 @@ export function App() {
             <span>{A("folders")}</span>
             <span class="daw-panel-title-actions">
               <Button size="icon-sm" icon={<Icon name="folder-plus" />} title={A("addFolder")} aria-label={A("addFolder")} onClick={() => void addFolder()} />
+              <Button size="icon-sm" icon={<Icon name="file-earmark-zip" />} title={A("addArchive")} aria-label={A("addArchive")} onClick={() => archiveInput?.click()} />
             </span>
           </div>
           <div class="daw-panel-body app-side-body">
             <For each={roots()}>
               {(r) => (
                 <div class="app-root-row">
-                  <Icon name={r.writable ? "folder2" : "folder-x"} title={r.writable ? undefined : A("readOnlyNotice")} />
-                  <span class="sw-truncate sw-grow" title={r.writable ? r.name : `${r.name}\n${A("readOnlyNotice")}`}>
+                  <Icon name={r.archive ? "file-earmark-zip" : r.writable ? "folder2" : "folder-x"} title={r.writable ? undefined : A(r.archive ? "archiveNotice" : "readOnlyNotice")} />
+                  <span class="sw-truncate sw-grow" title={r.writable ? r.name : `${r.name}\n${A(r.archive ? "archiveNotice" : "readOnlyNotice")}`}>
                     {r.name}
                   </span>
                   <Button size="icon-sm" icon={<Icon name="x-lg" />} title={A("removeFolder")} aria-label={`${A("removeFolder")} ${r.name}`} onClick={() => removeRoot(r.name)} />
@@ -393,6 +441,7 @@ export function App() {
           <div class="daw-panel-title">
             <span>{A("downloads")}</span>
             <span class="daw-panel-title-actions">
+              <Button size="icon-sm" icon={<Icon name="file-earmark-zip" />} title={A("downloadAllZip")} aria-label={A("downloadAllZip")} disabled={downloads().length === 0 || working() !== undefined} onClick={() => void downloadAllZip()} />
               <Button size="icon-sm" icon={<Icon name="eraser" />} title={A("clear")} aria-label={A("clear")} disabled={downloads().length === 0} onClick={clearDownloads} />
             </span>
           </div>
@@ -424,6 +473,7 @@ export function App() {
                 <div class="sw-row sw-gap-3">
                   <Button variant="primary" icon={<Icon name="folder-plus" />} text={A("addFolder")} onClick={() => void addFolder()} />
                   <Button icon={<Icon name="file-earmark-plus" />} text={A("addFiles")} onClick={() => fileInput?.click()} />
+                  <Button icon={<Icon name="file-earmark-zip" />} text={A("addArchive")} onClick={() => archiveInput?.click()} />
                 </div>
                 <Show when={roots().length > 0 && !busy()}>
                   <EmptyState icon="search">{A("noEntries")}</EmptyState>
@@ -459,7 +509,8 @@ export function App() {
       </div>
 
       <input ref={(el) => (folderInput = el)} type="file" class="sw-hidden" webkitdirectory multiple aria-label={A("addFolder")} onChange={(ev) => void addFromInput(ev.currentTarget)} />
-      <input ref={(el) => (fileInput = el)} type="file" class="sw-hidden" multiple accept=".bms,.bme,.bml,.pms,.bmson" aria-label={A("addFiles")} onChange={(ev) => void addFromInput(ev.currentTarget)} />
+      <input ref={(el) => (fileInput = el)} type="file" class="sw-hidden" multiple accept=".bms,.bme,.bml,.pms,.bmson,.zip,.7z,.rar" aria-label={A("addFiles")} onChange={(ev) => void addFromInput(ev.currentTarget)} />
+      <input ref={(el) => (archiveInput = el)} type="file" class="sw-hidden" multiple accept=".zip,.7z,.rar" aria-label={A("addArchive")} onChange={(ev) => void addFromInput(ev.currentTarget)} />
 
       <input ref={(el) => (scriptInput = el)} type="file" class="sw-hidden" accept=".js,.mjs,text/javascript" aria-label={L("MAIN_MENU_TOOL_EXECUTE_SQUIRREL_SCRIPT")} onChange={(ev) => void runScriptInput(ev.currentTarget)} />
 
