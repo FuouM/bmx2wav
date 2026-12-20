@@ -12,13 +12,13 @@ import { BmsDescriptionError } from "../parser/errors.ts";
 import { parseBmson, BmsonDescriptionError } from "../bmson/parser.ts";
 import { BmsonError } from "../bmson/errors.ts";
 import { bmsonToBmsData } from "../bmson/to-bms-data.ts";
-import { FREQUENCY, Wave } from "../audio/wave.ts";
+import { Wave } from "../audio/wave.ts";
 import { type OggDecoder, readAudio } from "../audio/wave-maker.ts";
 import { AudioFileError } from "../audio/errors.ts";
 import { encodeWav } from "../audio/wav-writer.ts";
 import { encodeOgg, type OggEncoder, wasmOggDecoder, wasmOggEncoder } from "../audio/ogg.ts";
 import { ConvertError, Errors } from "./errors.ts";
-import { type ConvertParameter, NormalizeKind } from "./parameter.ts";
+import { type ConvertParameter, effectiveBitDepth, effectiveSampleRate, NormalizeKind } from "./parameter.ts";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -369,13 +369,15 @@ export class Converter {
         } catch (e) {
           throw new AudioFileError("Open", path, errorText(e));
         }
-        this.waveTable.set(i, await readAudio(bytes, path, decoder));
+        this.waveTable.set(i, await readAudio(bytes, path, decoder, effectiveSampleRate(this.parameter)));
         await this.call("audioFileReadEnd", i, path);
       } catch (e) {
         if (!(e instanceof AudioFileError)) throw e;
         await this.raise(Errors.audioFile(e.errorLevel, e.message));
         await this.note(t("MSG_C_TREAT_EMPTY_FILE_AS_SPECIFIED_AS_WAV", wordToString(i)));
-        this.waveTable.set(i, new Wave());
+        const empty = new Wave();
+        empty.sampleRate = effectiveSampleRate(this.parameter);
+        this.waveTable.set(i, empty);
       }
       await this.host.yieldNow?.();
     }
@@ -391,6 +393,8 @@ export class Converter {
     // The original took max(end bar, last bar with objects), so a smaller end bar did nothing.
     const convertEnd = Math.min(Math.max(0, p.convertEndBarNumber), BAR_MAX_VALUE);
     const out = new Wave();
+    const rate = effectiveSampleRate(p);
+    out.sampleRate = rate;
     this.wave = out;
     let wavePosition = 0.0;
     const UNSET = 4294967295;
@@ -462,8 +466,8 @@ export class Converter {
             }
           }
         }
-        wavePosition += ((FREQUENCY * 60) / this.bpm / (bar.resolution / 4.0)) * bar.ratio;
-        if (stop !== 0.0) wavePosition += ((FREQUENCY * 60) / this.bpm) * ((stop / 192.0) * 4.0);
+        wavePosition += ((rate * 60) / this.bpm / (bar.resolution / 4.0)) * bar.ratio;
+        if (stop !== 0.0) wavePosition += ((rate * 60) / this.bpm) * ((stop / 192.0) * 4.0);
       }
       if (barNumber === p.trimingEndBarNumber) trimEnd = Math.trunc(wavePosition);
       if (barNumber <= lastObjectBar && barNumber % 8 === 0) {
@@ -509,7 +513,7 @@ export class Converter {
   async encode(): Promise<Uint8Array> {
     const wave = this.wave ?? new Wave();
     if (this.parameter.outputAsOgg) return encodeOgg(wave, this.parameter.oggBaseQuality, this.host.oggEncoder ?? wasmOggEncoder);
-    return encodeWav(wave);
+    return encodeWav(wave, effectiveBitDepth(this.parameter));
   }
 
   private async outputToFile(): Promise<void> {

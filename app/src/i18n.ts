@@ -110,6 +110,11 @@ const APP_STRINGS = {
   toolConvertFolder: { en: "Make the missing WAV / Ogg of every sound in a folder", ja: "フォルダ内の全音声の足りない WAV / Ogg を作成" },
   oggQuality: { en: "Ogg quality (-0.1 to 1.0)", ja: "Ogg の品質（-0.1～1.0）" },
   run: { en: "Run", ja: "実行" },
+  sampleRate: { en: "Output sample rate", ja: "出力サンプリングレート" },
+  bitDepth: { en: "WAV sample format", ja: "WAV のサンプル形式" },
+  bits16: { en: "16-bit integer", ja: "16 ビット整数" },
+  bits24: { en: "24-bit integer", ja: "24 ビット整数" },
+  bits32: { en: "32-bit float", ja: "32 ビット浮動小数点" },
   forgetScripts: { en: "Forget script files", ja: "スクリプトファイルを解除" },
   scriptsLoaded: { en: "Script files in use: %s", ja: "使用中のスクリプト: %s" },
 } as const satisfies Record<string, Record<Language, string>>;

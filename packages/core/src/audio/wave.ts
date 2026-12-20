@@ -1,13 +1,14 @@
-// The mixing buffer: stereo, 44.1 kHz, samples held as integers in the signed 32-bit range
-// (the original's int64 "Tick"). Index 0 is the first played sample; negative indexes hold
-// silence or audio inserted in front of it.
+// The mixing buffer: stereo at any sample rate (44.1 kHz unless the parameter asks for another),
+// samples held as floating-point numbers on the original's signed 32-bit scale (full scale is
+// TICK_MAX). Index 0 is the first played sample; negative indexes hold silence or audio inserted in
+// front of it. Values may go past full scale while mixing; they are clipped only when written.
 import { InternalError } from "../base/errors.ts";
 
+/** The default sample rate (the original's only one). */
 export const FREQUENCY = 44100;
 export const TICK_MAX = 2147483647;
 export const TICK_MIN = -2147483648;
 
-const INT64_MAX = 9223372036854775807;
 
 /** One growable stereo run of samples. */
 class Track {
@@ -57,22 +58,17 @@ class Track {
   }
 }
 
-/** Truncation toward zero with the original's int64 saturation. */
-function change(value: number, ratio: number): number {
-  const v = value * ratio;
-  if (v > INT64_MAX) return INT64_MAX;
-  if (v < -INT64_MAX) return -INT64_MAX;
-  return Math.trunc(v) || 0;
-}
-
 export class Wave {
+  /** Samples per second. */
+  sampleRate = FREQUENCY;
   /** Index 0 and after. */
   private data = new Track();
   /** Index -1 at [0], -2 at [1], and so on. */
   private opposite = new Track();
 
-  static fromSamples(left: ArrayLike<number>, right: ArrayLike<number>): Wave {
+  static fromSamples(left: ArrayLike<number>, right: ArrayLike<number>, sampleRate = FREQUENCY): Wave {
     const w = new Wave();
+    w.sampleRate = sampleRate;
     w.data.resize(left.length);
     w.data.left.set(left);
     w.data.right.set(right);
@@ -116,6 +112,7 @@ export class Wave {
 
   clone(): Wave {
     const w = new Wave();
+    w.sampleRate = this.sampleRate;
     w.data = this.data.clone();
     w.opposite = this.opposite.clone();
     return w;
@@ -132,8 +129,8 @@ export class Wave {
   changeVolume(ratio: number): void {
     for (const t of [this.data, this.opposite]) {
       for (let i = 0; i < t.length; i += 1) {
-        t.left[i] = change(t.left[i]!, ratio);
-        t.right[i] = change(t.right[i]!, ratio);
+        t.left[i] = t.left[i]! * ratio;
+        t.right[i] = t.right[i]! * ratio;
       }
     }
   }
@@ -302,7 +299,7 @@ export class Wave {
   }
 
   insertFrontSilenceBySecond(second: number): void {
-    this.insertFrontSilence(Math.max(0, Math.trunc(second * FREQUENCY)));
+    this.insertFrontSilence(Math.max(0, Math.round(second * this.sampleRate)));
   }
 
   fadeIn(start: number, end: number, ratio = 0.0): void {
@@ -326,7 +323,7 @@ export class Wave {
   }
 
   private scaleAt(i: number, ratio: number): void {
-    if (this.hasValue(i)) this.set(i, change(this.left(i), ratio), change(this.right(i), ratio));
+    if (this.hasValue(i)) this.set(i, this.left(i) * ratio, this.right(i) * ratio);
   }
 
   /** Grows to `size` samples after 0, or to -size samples before 0 when negative. */
@@ -340,7 +337,7 @@ export class Wave {
     this.opposite = new Track();
   }
 
-  /** 16-bit stereo samples, front to end, as the original wrote them (clamped, then >> 16). */
+  /** 16-bit stereo samples, front to end: clipped to full scale and rounded. */
   toInt16Interleaved(): Int16Array {
     const out = new Int16Array(this.length * 2);
     let j = 0;
@@ -365,7 +362,13 @@ export class Wave {
   }
 }
 
+/** A sample as a signed integer of `bits` bits (16 or 24): clipped to full scale, then rounded. */
+export function toIntSample(value: number, bits: number): number {
+  const top = 2 ** (bits - 1);
+  const v = Math.round((value / TICK_MAX) * (top - 1));
+  return v >= top ? top - 1 : v < -top ? -top : v;
+}
+
 export function toInt16(value: number): number {
-  const clamped = value > TICK_MAX ? TICK_MAX : value < TICK_MIN ? TICK_MIN : value;
-  return Math.floor(clamped / 65536);
+  return toIntSample(value, 16);
 }

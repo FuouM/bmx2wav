@@ -1,7 +1,6 @@
 // Ogg Vorbis through WebAssembly builds of libvorbis, loaded on first use.
 import type { DecodedAudio, OggDecoder } from "./wave-maker.ts";
 import type { Wave } from "./wave.ts";
-import { FREQUENCY } from "./wave.ts";
 
 export interface OggEncoder {
   /** `quality` is libvorbis' base quality, -0.1 to 1.0 (the original's OggBaseQuality). */
@@ -52,5 +51,5 @@ export const wasmOggEncoder: OggEncoder = {
 
 export async function encodeOgg(wave: Wave, quality: number, encoder: OggEncoder = wasmOggEncoder): Promise<Uint8Array> {
   const [l, r] = wave.toFloat32();
-  return encoder.encode(l, r, FREQUENCY, quality);
+  return encoder.encode(l, r, wave.sampleRate, quality);
 }

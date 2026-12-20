@@ -93,7 +93,8 @@ test("the extension is tried as .wav then .ogg", async () => {
 test("normalize kinds", async () => {
   const fs = new MemoryFileSystem().set("a.bms", "#BPM 120\n#WAV01 hit.wav\n#00111:01\n").set("hit.wav", wav([[100, 200, -400, 50]]));
   const peak = await convert(fs, plainParameter("a.bms", { normalizeKind: NormalizeKind.Peak, removeFrontSilence: true }));
-  assert.equal(peak.samples![0][2], -32768);
+  // Full scale is symmetric now (the original's ">> 16" reached -32768).
+  assert.equal(peak.samples![0][2], -32767);
   // 100 ppm of 8 values rounds up to the single loudest one: the same as peak here.
   const over = await convert(fs, plainParameter("a.bms", { normalizeKind: NormalizeKind.Default, removeFrontSilence: true }));
   assert.deepEqual(over.samples![0], peak.samples![0]);
@@ -150,13 +151,80 @@ test("WAV reading: 8, 24 bit, stereo and the writer's exact header", () => {
   assert.deepEqual(readOutput(bytes), [[1, 2], [3, 4]]);
 });
 
-test("resampling: 22050 and 11025 double and quadruple, other rates interpolate", () => {
-  const n = 100;
-  const src = Array.from({ length: n }, (_, i) => Math.round(Math.sin(i / 5) * 10000));
-  assert.equal(readWav(wav([src], 22050), "a").positiveLength, 2 * n);
-  assert.equal(readWav(wav([src], 11025), "a").positiveLength, 4 * n);
-  const at48 = readWav(wav([src], 48000), "a");
-  assert.equal(at48.positiveLength, Math.floor(((n - 1) / 48000) * 44100));
+test("resampling: any rate to any rate, band-limited", () => {
+  const n = 4800;
+  const sine = (rate: number, hz: number, count: number) => Array.from({ length: count }, (_, i) => Math.round(Math.sin((2 * Math.PI * hz * i) / rate) * 16000));
+  for (const rate of [8000, 11025, 22050, 32000, 48000, 96000]) {
+    assert.equal(readWav(wav([sine(rate, 440, n)], rate), "a").positiveLength, Math.round((n * 44100) / rate), `length at ${rate}`);
+  }
+  // A 1 kHz tone keeps its level from 48 kHz to 44.1 kHz (away from the edges).
+  const at44 = readWav(wav([sine(48000, 1000, n)], 48000), "a");
+  let peak = 0;
+  for (let i = 500; i < at44.positiveLength - 500; i += 1) peak = Math.max(peak, Math.abs(at44.left(i)));
+  assert.ok(Math.abs(peak / (16000 * 65536) - 1) < 0.01, `peak ratio ${peak / (16000 * 65536)}`);
+  // A 30 kHz tone at 96 kHz is above 44.1 kHz's Nyquist frequency and is filtered out, not aliased.
+  const high = readWav(wav([sine(96000, 30000, 9600)], 96000), "a");
+  let rms = 0;
+  for (let i = 500; i < high.positiveLength - 500; i += 1) rms += high.left(i) ** 2;
+  rms = Math.sqrt(rms / (high.positiveLength - 1000));
+  assert.ok(rms < 0.01 * 16000 * 65536 * Math.SQRT1_2, `rms ${rms}`);
+  // Same rate: copied as is. Any target rate can be asked for.
   const frames = { left: new Float64Array([1, 2]), right: new Float64Array([1, 2]), count: 2 };
   assert.equal(framesToWave(frames, 44100).positiveLength, 2);
+  const to48 = readWav(wav([sine(44100, 440, 4410)], 44100), "a", true, 48000);
+  assert.equal(to48.sampleRate, 48000);
+  assert.equal(to48.positiveLength, 4800);
+});
+
+test("WAV reading: more than two channels, 64-bit float", () => {
+  const quad = readWav(wav([[1, 2], [3, 4], [5, 6], [7, 8]]), "q.wav");
+  assert.deepEqual([quad.left(1), quad.right(1)], [2 * 65536, 4 * 65536]);
+  // A 64-bit float mono file, written by hand.
+  const out = new Uint8Array(44 + 16);
+  const v = new DataView(out.buffer);
+  const tags: [number, string][] = [[0, "RIFF"], [8, "WAVE"], [12, "fmt "], [36, "data"]];
+  for (const [at, tag] of tags) [...tag].forEach((c, i) => (out[at + i] = c.charCodeAt(0)));
+  v.setUint32(4, 36 + 16, true);
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 3, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, 44100, true);
+  v.setUint32(28, 44100 * 8, true);
+  v.setUint16(32, 8, true);
+  v.setUint16(34, 64, true);
+  v.setUint32(40, 16, true);
+  v.setFloat64(44, 0.5, true);
+  v.setFloat64(52, -1.5, true);
+  const f64 = readWav(out, "f.wav");
+  assert.equal(f64.left(0), 0.5 * TICK_MAX);
+  // Past full scale is kept while mixing, and clipped only when written as integers.
+  assert.equal(f64.right(1), -1.5 * TICK_MAX);
+});
+
+test("WAV writing: 16 and 24-bit PCM and 32-bit float at the wave's rate", () => {
+  const w = Wave.fromSamples([0.5 * TICK_MAX, -2 * TICK_MAX], [0.25 * TICK_MAX, 0], 96000);
+  const pcm24 = encodeWav(w, 24);
+  assert.equal(new DataView(pcm24.buffer).getUint32(24, true), 96000);
+  assert.equal(new DataView(pcm24.buffer).getUint16(34, true), 24);
+  const back24 = readWav(pcm24, "24.wav", false, 96000);
+  assert.equal(back24.left(0), Math.round(0.5 * 8388607) * 256);
+  assert.equal(back24.left(1), -8388608 * 256);
+  const float = readWav(encodeWav(w, 32), "f.wav", false, 96000);
+  assert.ok(Math.abs(float.left(0) / TICK_MAX - 0.5) < 1e-7);
+  assert.ok(Math.abs(float.left(1) / TICK_MAX + 2) < 1e-7);
+  assert.deepEqual(readOutput(encodeWav(w, 16)), [[16384, -32768], [8192, 0]]);
+});
+
+test("output sample rate and bit depth from the parameter", async () => {
+  const fs = new MemoryFileSystem().set("a.bms", "#BPM 120\n#WAV01 hit.wav\n#00111:01\n").set("hit.wav", impulse());
+  const { converter } = await convert(fs, plainParameter("a.bms", { outputSampleRate: 48000, outputBitDepth: 24 }));
+  const out = converter.outputData!;
+  const v = new DataView(out.buffer, out.byteOffset);
+  assert.equal(v.getUint32(24, true), 48000);
+  assert.equal(v.getUint16(34, true), 24);
+  // Bar 1 at 120 BPM starts 2 seconds in: 96000 samples at 48 kHz.
+  assert.equal(converter.wave!.sampleRate, 48000);
+  let first = -1;
+  for (let i = 0; i < converter.wave!.positiveLength && first < 0; i += 1) if (converter.wave!.left(i) !== 0) first = i;
+  assert.ok(Math.abs(first - 96000) <= 30, `first sound at ${first}`);
 });

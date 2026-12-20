@@ -28,6 +28,10 @@ export interface ConvertParameter {
   // Output
   outputAsOgg: boolean;
   oggBaseQuality: number;
+  /** Samples per second of the output (and of the mix). The original only wrote 44100. */
+  outputSampleRate: number;
+  /** WAV sample format: 16 or 24-bit integer, or 32-bit float. The original only wrote 16. */
+  outputBitDepth: number;
   neverOverwriteOutputFile: boolean;
   removeCanNotUseCharacterAsFilePath: boolean;
   outputFileTemplate: string;
@@ -79,6 +83,8 @@ export function defaultParameter(): ConvertParameter {
     logFilePath: "",
     outputAsOgg: false,
     oggBaseQuality: 0.5,
+    outputSampleRate: 44100,
+    outputBitDepth: 16,
     neverOverwriteOutputFile: true,
     removeCanNotUseCharacterAsFilePath: true,
     outputFileTemplate: "%change_auto_extension%{%input%}%",
@@ -121,6 +127,8 @@ const FIELDS: [string, keyof ConvertParameter, Kind][] = [
   ["LogFilePath", "logFilePath", "string"],
   ["OutputAsOgg", "outputAsOgg", "bool"],
   ["OggBaseQuality", "oggBaseQuality", "double"],
+  ["OutputSampleRate", "outputSampleRate", "int"],
+  ["OutputBitDepth", "outputBitDepth", "int"],
   ["NeverOverwriteOutputFile", "neverOverwriteOutputFile", "bool"],
   ["RemoveCanNotUseCharacterAsFilePath", "removeCanNotUseCharacterAsFilePath", "bool"],
   ["OutputFileTemplate", "outputFileTemplate", "string"],
@@ -248,4 +256,19 @@ export function parameterToIni(p: ConvertParameter): string {
     lines.push(`${key}=${text}`);
   }
   return `${lines.join("\r\n")}\r\n`;
+}
+
+/** Sample rates offered in the parameter editor; any rate from 8000 to 768000 works. */
+export const COMMON_SAMPLE_RATES = [22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000] as const;
+
+/** The output sample rate to use: the parameter's when it is a whole number from 8000 to 768000, else 44100. */
+export function effectiveSampleRate(p: ConvertParameter): number {
+  const r = p.outputSampleRate;
+  return Number.isInteger(r) && r >= 8000 && r <= 768000 ? r : 44100;
+}
+
+/** The WAV bit depth to use: 16, 24 or 32 (float); anything else is 16. */
+export function effectiveBitDepth(p: ConvertParameter): 16 | 24 | 32 {
+  const b = p.outputBitDepth;
+  return b === 24 || b === 32 ? b : 16;
 }
