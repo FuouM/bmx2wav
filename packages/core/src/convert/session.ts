@@ -8,6 +8,7 @@ import { wordToString, type Word } from "../base/word.ts";
 import type { Parser } from "../parser/parser.ts";
 import type { ConvertError } from "./errors.ts";
 import { normalizeKindToString, NormalizeKind, type ConvertParameter } from "./parameter.ts";
+import { stemModeToString } from "./stems.ts";
 import { type Converter, type ConverterCallbacks, type ConverterHost } from "./converter.ts";
 import { translateTemplatePath } from "./template.ts";
 
@@ -49,6 +50,9 @@ export interface ScriptCallbacks {
   audioFileReadStart?: (c: Converter, n: Word, path: string) => MaybePromise<void>;
   audioFileReadEnd?: (c: Converter, n: Word, path: string) => MaybePromise<void>;
   completeNormalize?: (c: Converter, ratio: number) => MaybePromise<void>;
+  decideStemFilePath?: (c: Converter, stemName: string) => MaybePromise<string | undefined>;
+  stemStart?: (c: Converter, stemName: string, index: number, total: number) => MaybePromise<void>;
+  stemWritten?: (c: Converter, stemName: string, path: string) => MaybePromise<void>;
   afterProcess?: (c: Converter) => MaybePromise<void>;
   aborted?: (c: Converter, userAbort: boolean) => MaybePromise<void>;
   exceptionOccurred?: (c: Converter, error: ConvertError) => MaybePromise<void>;
@@ -149,6 +153,10 @@ export function defaultScriptCallbacks(out: Output, host: SessionHost): ScriptCa
       out.puts(t("MSG_C_NORMALIZE_KIND") + kind);
       out.puts(t("MSG_C_NORMALIZE_RATIO") + String(ratio));
     },
+    stemStart: (c, _name, index, total) => {
+      if (index === 0) out.puts(t("MSG_C_STEM_MODE", stemModeToString(c.parameter.stemMode), total));
+    },
+    stemWritten: (_c, name, path) => out.puts(t("MSG_C_STEM_FILE", name) + path),
     beforeOutputToFile: () => {
       out.puts(t("MSG_C_OUTPUT_TO_FILE_START"));
       endString = undefined;

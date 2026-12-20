@@ -23,7 +23,7 @@ import {
   type SessionHost,
 } from "@bmx2wav/core";
 import { fs, keepForDownload } from "./store.ts";
-import { L } from "./i18n.ts";
+import { A, L } from "./i18n.ts";
 import { browserScriptApi, runScriptFile } from "./scripts.ts";
 
 export type StageKey = "initialize" | "parse" | "audio" | "mixin" | "after";
@@ -82,6 +82,9 @@ export class ConversionRun {
   private readonly setResult: (r: ConvertResult) => void;
   readonly output: Accessor<WrittenOutput | undefined>;
   private readonly setOutput: (o: WrittenOutput) => void;
+  /** Stem files written (or kept for download), in order. */
+  readonly stems: Accessor<WrittenOutput[]>;
+  private readonly setStems: (f: (s: WrittenOutput[]) => WrittenOutput[]) => void;
   converter: Converter | undefined;
   private current: StageKey = "initialize";
   private stageHadError = false;
@@ -114,6 +117,9 @@ export class ConversionRun {
     const [output, setOutput] = createSignal<WrittenOutput | undefined>(undefined);
     this.output = output;
     this.setOutput = (o) => setOutput(o);
+    const [stems, setStems] = createSignal<WrittenOutput[]>([]);
+    this.stems = stems;
+    this.setStems = (f) => setStems(f);
   }
 
   private start(stage: StageKey, message: string): void {
@@ -156,6 +162,10 @@ export class ConversionRun {
       afterMixinWaves: () => this.finish("mixin"),
       beforeAffectWave: () => this.start("after", L("CONVERT_REPORT_RESULT_AFFECT_WAVE_RUNNING")),
       beforeOutputToFile: () => this.setMessage(L("CONVERT_REPORT_RESULT_OUTPUT_TO_FILE_RUNNING")),
+      stemStart: (_c, name, index, total) => {
+        this.progress("after", total === 0 ? 1 : index / total, A("stemProgress", index + 1, total, name));
+        this.setMessage(A("stemProgress", index + 1, total, name));
+      },
       afterOutputToFile: (c) => {
         if (c.outputFilePath === "") this.setStage.after({ status: "noOutput", detail: "", progress: undefined });
         else this.finish("after");
@@ -171,15 +181,23 @@ export class ConversionRun {
     };
   }
 
-  private async writeOutput(path: string, data: Uint8Array): Promise<void> {
+  private async writeFile(path: string, data: Uint8Array): Promise<WrittenOutput> {
     const root = (path.split(/[\\/]+/).find((p) => p !== "") ?? "").toLowerCase();
     if (fs.isWritable(path) && this.writableRoots.has(root)) {
       await fs.writeFile(path, data);
-      this.setOutput({ path, where: "folder" });
-    } else {
-      keepForDownload(path, data);
-      this.setOutput({ path, where: "download" });
+      return { path, where: "folder" };
     }
+    keepForDownload(path, data);
+    return { path, where: "download" };
+  }
+
+  private async writeOutput(path: string, data: Uint8Array): Promise<void> {
+    this.setOutput(await this.writeFile(path, data));
+  }
+
+  private async writeStem(path: string, data: Uint8Array): Promise<void> {
+    const written = await this.writeFile(path, data);
+    this.setStems((s) => [...s, written]);
   }
 
   /** Runs the conversion to the end (or the abort). */
@@ -194,6 +212,7 @@ export class ConversionRun {
       yieldNow,
       memoryUsageMB,
       writeOutput: (path, data) => this.writeOutput(path, data),
+      writeStem: (path, data) => this.writeStem(path, data),
     };
     const p = this.parameter;
     const api = browserScriptApi(out, { ...defaultScriptCallbacks(out, host), ...this.overrides }, () => p.name);
