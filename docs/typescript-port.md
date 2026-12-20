@@ -7,6 +7,7 @@ they are as the reference; the port lives beside them:
 |---|---|
 | `packages/core` | The engine: BMS and BMSON parsing, `#RANDOM`, the WAV/Ogg readers and resamplers, mixing, normalizing, WAV/Ogg writing, the output file template, convert parameters (the original INI format), scripting and list columns. No DOM or Node APIs, so it runs in a browser, a worker or Node. |
 | `packages/cli` | The `bmx2wav` command: convert one or many charts with a parameter INI, `--set` overrides, scripts, a log file and the after-process; `info`, `bmson2bms`, `search` (the Searcher's methods), `param`, `template`, `script` and the original script tools (`tool encode-ogg`, `decode-wav`, `volume`, `check-wavs`, `convert-folder`). `npm run build` bundles it to `packages/cli/dist/bmx2wav.mjs`. |
+| `app` | The window: a browser app built with Solid 2, Vite and [SoulWindow](https://github.com/FuouM/soulwindow) (`soulwindow#v1.1.0`), so it keeps the WinForms look of the original. Main window with the column groups, the parameter editor, the converter, random statement, batch and entry dialogs, settings and the BMSON tool. `npm run dev` serves it; `npm run build` writes `app/dist`. |
 | `scripts/gen-strings.mjs` | Builds `packages/core/src/i18n/strings.ts` (English and Japanese) from `lang/english.rc` and `lang/japanese.rc`, so the messages are the original's. Run `npm run strings` after editing the `.rc` files. |
 
 `npm ci && npm run check` type-checks and runs the tests (Node 22.18 or later runs the `.ts` files directly).
@@ -24,6 +25,35 @@ node packages/cli/src/main.ts help
 
 `-p` reads the `[ConvertParameter]` section of an INI written by BMX2WAV 2 (or by `bmx2wav param --write`).
 Files are found the way Windows finds them: `\` and `/` both work and letter case does not matter.
+
+## The app
+
+```sh
+npm ci
+npm run dev        # http://localhost:5173
+npm run build      # static files in app/dist, any web server can host them
+```
+
+It runs in the browser and needs no server. Add a folder of BMS packages with **Add folder** (or drop
+folders on the window): every `.bms`, `.bme`, `.bml`, `.pms` and `.bmson` inside is listed, and the
+sounds are read from beside each chart, as before.
+
+- **Chrome and Edge** (File System Access API): a folder added with Add folder, or dropped, can be
+  written to once you allow it, so output files land next to the BMS as the template says. The
+  browser asks the first time you convert in that folder.
+- **Firefox and Safari**: folders are read-only. Converted files go to the "Converted files" list
+  on the left for download, and the converter dialog's **Open output file** / **Save as** buttons
+  download them too.
+- Paths in parameters start at the added folder's name: `/Songs/log.txt`, or a script at
+  `/Songs/scripts/rename.js`.
+- Conversion runs in the page; the converter yields every few bars, so the window and **Abort** stay
+  responsive. A very large chart can still pause the window for a moment while it is written to WAV
+  or Ogg.
+- **After process** (running a program when a file is written) works in the command-line tool only;
+  the parameter keeps those settings so the same INI works there.
+- Settings (the common parameter, the column group, the language, theme and layout) are kept in the
+  browser's local storage. **Save settings** downloads the parameter as the original's INI;
+  **Load settings** reads one, UTF-8 or the Shift_JIS files BMX2WAV 2 wrote.
 
 ## Where the port behaves differently
 
@@ -49,6 +79,9 @@ or could not apply outside Windows:
 ## Not verified here
 
 Everything above is covered by unit tests on synthetic charts and sounds (see `packages/core/test`).
+The app's folder access and conversion flow are tested under Node with stand-ins for the browser's
+folder handles (`app/test`); the windows themselves were type-checked and built but not opened in a
+browser where this was written.
 Nothing has been compared sample for sample against the Windows build of BMX2WAV 2.2.1, and no real
 BMS packages were converted, because neither the Windows program nor a song library was available
 where this was written.

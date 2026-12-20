@@ -1,0 +1,106 @@
+// Language for the app: the original's strings (lang/*.rc, through @bmx2wav/core) plus the few the
+// browser version adds. `L()` reads the language signal, so text redraws when it changes.
+import { createSignal } from "solid-js";
+import { detectLanguage, setLanguage, sprintf, tPlain, type Language, type StringKey } from "@bmx2wav/core";
+
+export type LanguagePref = "auto" | Language;
+
+const STORAGE_KEY = "bmx2wav-language";
+
+function resolve(pref: LanguagePref): Language {
+  return pref === "auto" ? detectLanguage(navigator.language) : pref;
+}
+
+const saved = (localStorage.getItem(STORAGE_KEY) ?? "auto") as LanguagePref;
+const [languagePref, setLanguagePrefSignal] = createSignal<LanguagePref>(saved);
+const [language, setLanguageSignal] = createSignal<Language>(resolve(saved));
+setLanguage(resolve(saved));
+document.documentElement.lang = resolve(saved);
+
+export { languagePref, language };
+
+export function setLanguagePref(pref: LanguagePref): void {
+  localStorage.setItem(STORAGE_KEY, pref);
+  const lang = resolve(pref);
+  setLanguage(lang);
+  document.documentElement.lang = lang;
+  setLanguagePrefSignal(pref);
+  setLanguageSignal(lang);
+}
+
+/** An original string without its menu accelerator, redrawn when the language changes. */
+export function L(key: StringKey, ...args: unknown[]): string {
+  language();
+  return tPlain(key, ...args);
+}
+
+/** Strings the original did not have (browser folders, downloads and so on). */
+const APP_STRINGS = {
+  addFolder: { en: "Add folder...", ja: "フォルダを追加..." },
+  addFiles: { en: "Add files...", ja: "ファイルを追加..." },
+  dropHere: {
+    en: "Drop BMS folders here, or use Add folder. Audio files are read from the BMS's folder, so add whole folders.",
+    ja: "BMS のフォルダをここにドロップするか、「フォルダを追加」を使って下さい。音声ファイルは BMS と同じフォルダから読むので、フォルダごと追加して下さい。",
+  },
+  dropActive: { en: "Drop to add", ja: "ドロップして追加" },
+  readOnlyNotice: {
+    en: "This folder is read-only here. Converted files are kept in the browser; save them with Download.",
+    ja: "このフォルダはここでは読み取り専用です。変換したファイルはブラウザに保持されるので、ダウンロードで保存して下さい。",
+  },
+  noFolderApi: {
+    en: "This browser cannot write to folders. Converted files are kept here for download.",
+    ja: "このブラウザはフォルダに書き込めません。変換したファイルはダウンロード用にここに保持されます。",
+  },
+  download: { en: "Download", ja: "ダウンロード" },
+  downloads: { en: "Converted files", ja: "変換したファイル" },
+  downloadsEmpty: { en: "Files that could not be written to a folder appear here.", ja: "フォルダに書き込めなかったファイルがここに表示されます。" },
+  clear: { en: "Clear", ja: "クリア" },
+  writtenTo: { en: "Written to %s", ja: "%s に書き込みました" },
+  keptInBrowser: { en: "Kept in the browser: %s", ja: "ブラウザに保持: %s" },
+  afterProcessBrowser: {
+    en: "Running a program after conversion only works in the bmx2wav command-line tool. The settings are kept so the same parameter file works there.",
+    ja: "変換後のプログラム実行はコマンドライン版 bmx2wav でのみ動作します。同じパラメータファイルが使えるように設定は保持されます。",
+  },
+  workspacePathHint: {
+    en: "Paths start with the added folder's name, like /Songs/log.txt",
+    ja: "パスは追加したフォルダ名から始まります（例: /Songs/log.txt）",
+  },
+  pickFromWorkspace: { en: "Browse", ja: "参照" },
+  theme: { en: "Theme", ja: "テーマ" },
+  layout: { en: "Layout", ja: "レイアウト" },
+  appearance: { en: "Appearance", ja: "外観" },
+  ok: { en: "OK", ja: "OK" },
+  cancel: { en: "Cancel", ja: "キャンセル" },
+  yes: { en: "Yes", ja: "はい" },
+  no: { en: "No", ja: "いいえ" },
+  close: { en: "Close", ja: "閉じる" },
+  copy: { en: "Copy", ja: "コピー" },
+  entries: { en: "%d entries", ja: "%d 件" },
+  folders: { en: "Folders", ja: "フォルダ" },
+  removeFolder: { en: "Remove folder", ja: "フォルダを外す" },
+  noEntries: { en: "No BMS files yet", ja: "BMS ファイルはまだありません" },
+  parsing: { en: "Reading BMS files...", ja: "BMS ファイルを読み込み中..." },
+  about: {
+    en: "A port of BMX2WAV 2.2.1 to TypeScript, running in the browser. BMS, BME, BML, PMS and BMSON files are converted to WAV or Ogg Vorbis.",
+    ja: "BMX2WAV 2.2.1 を TypeScript に移植し、ブラウザで動くようにしたものです。BMS・BME・BML・PMS・BMSON を WAV または Ogg Vorbis に変換します。",
+  },
+  original: { en: "Original program", ja: "オリジナル" },
+  outputPreview: { en: "Output for the selected BMS", ja: "選択中の BMS での出力先" },
+  bmsonTitle: { en: "Convert BMSON to BMS", ja: "BMSON を BMS に変換" },
+  bmsonPick: { en: "BMSON file", ja: "BMSON ファイル" },
+  bmsonOutput: { en: "Output folder", ja: "出力フォルダ" },
+  convert: { en: "Convert", ja: "変換" },
+  playbackFailed: { en: "This browser could not play the result.", ja: "このブラウザでは結果を再生できませんでした。" },
+  scriptLoadFailed: { en: "The script could not be loaded: %s", ja: "スクリプトを読み込めませんでした: %s" },
+  unsavedParameter: { en: "Discard the changes to this parameter?", ja: "このパラメータの変更を破棄しますか?" },
+  iniFile: { en: "Parameter file (*.ini)", ja: "パラメータファイル (*.ini)" },
+  loadedFrom: { en: "Loaded %s", ja: "%s を読み込みました" },
+} as const satisfies Record<string, Record<Language, string>>;
+
+export type AppStringKey = keyof typeof APP_STRINGS;
+
+/** An app string, printf-style. */
+export function A(key: AppStringKey, ...args: unknown[]): string {
+  const text = APP_STRINGS[key][language()];
+  return args.length === 0 ? text : sprintf(text, ...args);
+}

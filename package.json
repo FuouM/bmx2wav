@@ -5,17 +5,19 @@
   "license": "MIT",
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "app"
   ],
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p packages/cli",
-    "test": "node --test \"packages/*/test/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p packages/cli && tsc --noEmit -p app",
+    "test": "node --test \"packages/*/test/*.test.ts\" \"app/test/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "strings": "node scripts/gen-strings.mjs",
-    "build": "npm run build -w @bmx2wav/cli"
+    "build": "npm run build -w @bmx2wav/cli && npm run build -w @bmx2wav/app",
+    "dev": "npm run dev -w @bmx2wav/app"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
