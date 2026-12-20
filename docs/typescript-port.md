@@ -6,9 +6,24 @@ they are as the reference; the port lives beside them:
 | Folder | What it is |
 |---|---|
 | `packages/core` | The engine: BMS and BMSON parsing, `#RANDOM`, the WAV/Ogg readers and resamplers, mixing, normalizing, WAV/Ogg writing, the output file template, convert parameters (the original INI format), scripting and list columns. No DOM or Node APIs, so it runs in a browser, a worker or Node. |
+| `packages/cli` | The `bmx2wav` command: convert one or many charts with a parameter INI, `--set` overrides, scripts, a log file and the after-process; `info`, `bmson2bms`, `search` (the Searcher's methods), `param`, `template`, `script` and the original script tools (`tool encode-ogg`, `decode-wav`, `volume`, `check-wavs`, `convert-folder`). `npm run build` bundles it to `packages/cli/dist/bmx2wav.mjs`. |
 | `scripts/gen-strings.mjs` | Builds `packages/core/src/i18n/strings.ts` (English and Japanese) from `lang/english.rc` and `lang/japanese.rc`, so the messages are the original's. Run `npm run strings` after editing the `.rc` files. |
 
 `npm ci && npm run check` type-checks and runs the tests (Node 22.18 or later runs the `.ts` files directly).
+
+## Command line
+
+```sh
+npm ci
+node packages/cli/src/main.ts convert path/to/song.bms            # writes song.wav next to it
+node packages/cli/src/main.ts convert *.bme --ogg --quality 0.6 -q
+node packages/cli/src/main.ts convert song.bms -p bmx2wav.ini --set NormalizeKind=Peak --log convert.log
+node packages/cli/src/main.ts search D:/BMS --method maxlevel --tsv > list.tsv
+node packages/cli/src/main.ts help
+```
+
+`-p` reads the `[ConvertParameter]` section of an INI written by BMX2WAV 2 (or by `bmx2wav param --write`).
+Files are found the way Windows finds them: `\` and `/` both work and letter case does not matter.
 
 ## Where the port behaves differently
 

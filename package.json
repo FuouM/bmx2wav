@@ -11,10 +11,11 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p packages/core",
+    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p packages/cli",
     "test": "node --test \"packages/*/test/*.test.ts\"",
     "check": "npm run typecheck && npm test",
-    "strings": "node scripts/gen-strings.mjs"
+    "strings": "node scripts/gen-strings.mjs",
+    "build": "npm run build -w @bmx2wav/cli"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

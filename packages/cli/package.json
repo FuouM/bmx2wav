@@ -1,0 +1,19 @@
+{
+  "name": "@bmx2wav/cli",
+  "version": "3.0.0-alpha.1",
+  "description": "BMX2WAV on the command line: BMS / BMSON to WAV or Ogg.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "bmx2wav": "dist/bmx2wav.mjs"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/bmx2wav.mjs --banner:js=\"#!/usr/bin/env node\""
+  },
+  "dependencies": {
+    "@bmx2wav/core": "3.0.0-alpha.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
