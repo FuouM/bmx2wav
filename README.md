@@ -50,6 +50,9 @@ npm run dev                                         # the window, at http://loca
 node packages/cli/src/main.ts convert song.bms      # the command line
 ```
 
+The window is also online at https://fuoum.github.io/bmx2wav/ (published from `master` by
+`.github/workflows/pages.yml`).
+
 In the window, add a folder of BMS packages with Add folder (or drop folders on it), select a BMS and
 press Convert. The converted file is written next to the BMS as WAV or OGG (in Chrome and Edge), or
 kept for download (in other browsers). `npm run build` builds the window as static files in
