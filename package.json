@@ -1,0 +1,23 @@
+{
+  "name": "bmx2wav-workspace",
+  "private": true,
+  "version": "3.0.0-alpha.1",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p packages/core",
+    "test": "node --test \"packages/*/test/*.test.ts\"",
+    "check": "npm run typecheck && npm test",
+    "strings": "node scripts/gen-strings.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.9.0"
+  }
+}

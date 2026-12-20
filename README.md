@@ -2,6 +2,10 @@
 
 BMX2WAV is a Windows program that converts BMS files to WAV or OGG files.
 
+> **BMX2WAV 3 (TypeScript):** a rewrite in TypeScript is under way next to the C++ sources, so the
+> converter runs anywhere. See [docs/typescript-port.md](docs/typescript-port.md) for the layout and
+> for where it behaves differently from 2.2.1.
+
 
 ## Features
 
