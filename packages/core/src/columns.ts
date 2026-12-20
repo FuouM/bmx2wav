@@ -224,7 +224,12 @@ export function searcherColumnGroups(): ColumnGroup[] {
         randomStatementColumn(),
         parentDirectoryColumn(),
         parentsParentDirectoryColumn(),
+        fullPathColumn(),
       ],
+    },
+    {
+      name: t("MAIN_COLUMN_GROUP_NAME_FOR_SEARCH"),
+      columns: [parentDirectoryColumn(), playerColumn(), headerColumn("PLAYLEVEL", "integerDesc"), headerColumn("TITLE"), headerColumn("ARTIST"), parentsParentDirectoryColumn(), fullPathColumn()],
     },
   ];
 }
