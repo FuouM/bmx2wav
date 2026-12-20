@@ -1,0 +1,269 @@
+/* BMX2WAV app styles. Colours and sizes come from SoulWindow tokens only. */
+@layer app {
+  #app {
+    height: 100vh;
+    height: 100dvh;
+  }
+  /* TODO(soulwindow): menu rows are one line high; a long label wrapped over the next row. */
+  .daw-menu-label {
+    white-space: nowrap;
+  }
+  .app-toolbar {
+    height: auto;
+    min-height: var(--sw-header-h);
+    flex-wrap: wrap;
+    gap: var(--sw-space-3);
+    padding: var(--sw-space-1) var(--sw-space-2);
+  }
+  .app-column-select {
+    gap: var(--sw-space-2);
+  }
+  .app-column-select .ds-select {
+    min-width: 140px;
+  }
+
+  /* ── Body: folders on the left, the list on the right ── */
+  .app-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+  }
+  .app-side {
+    flex: 0 0 220px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--sys-border-dark);
+  }
+  .app-side-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--sw-space-1);
+  }
+  .app-root-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sw-space-2);
+    min-height: var(--sw-control-h);
+    padding: 0 var(--sw-space-1);
+  }
+  .app-note {
+    margin: var(--sw-space-2);
+    font-size: var(--font-sm);
+    user-select: text;
+  }
+  .app-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--sw-input-bg);
+  }
+  .app-empty {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sw-space-4);
+    padding: var(--sw-space-5);
+    text-align: center;
+  }
+  .app-empty .ds-drop-zone {
+    max-width: 520px;
+  }
+  .app-root.ds-drop-active .app-main {
+    outline: 2px dashed var(--sys-accent);
+    outline-offset: -4px;
+  }
+
+  /* ── List view. TODO(soulwindow): move to a ListView component upstream. ── */
+  .app-table-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    background: var(--sw-input-bg);
+    border: 1px solid var(--sw-input-border);
+  }
+  .app-table-wrap:focus-visible {
+    outline: var(--sw-focus-ring);
+  }
+  .app-table-wrap--short {
+    flex: none;
+    max-height: 50vh;
+    margin-bottom: var(--sw-space-3);
+  }
+  .app-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+    font-size: var(--font-md);
+  }
+  .app-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 0;
+    background: var(--sys-button-bg);
+    border-right: 1px solid var(--sys-border-medium);
+    border-bottom: 1px solid var(--sys-border-dark);
+    font-weight: normal;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .app-table--static th {
+    padding: 2px var(--sw-space-2);
+  }
+  .app-th-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--sw-space-1);
+    width: 100%;
+    height: var(--sw-control-h-sm);
+    padding: 0 var(--sw-space-2);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .app-th-btn:hover {
+    background: var(--sys-button-hover);
+  }
+  .app-table td {
+    max-width: 420px;
+    padding: 1px var(--sw-space-2);
+    border-right: 1px solid var(--sys-border-light);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .app-table--static td {
+    user-select: text;
+    white-space: normal;
+  }
+  .app-table tbody tr:hover {
+    background: var(--sys-hover-bg);
+  }
+  .app-table tbody tr.is-selected,
+  .app-table tbody tr.is-current {
+    background: var(--sys-highlight-bg);
+    color: var(--sys-highlight-text);
+  }
+
+  /* ── Context menu: SoulWindow's menu pop-up placed at the pointer. ── */
+  .app-context-menu {
+    position: fixed;
+  }
+
+  /* ── Dialogs ── */
+  .app-message-text {
+    white-space: pre-wrap;
+    user-select: text;
+  }
+  .app-path {
+    margin-bottom: var(--sw-space-3);
+    color: var(--sys-text-secondary);
+    user-select: text;
+  }
+  .app-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sw-space-1);
+    margin: var(--sw-space-2) 0;
+  }
+  .app-tab-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sw-space-2);
+    min-height: 340px;
+    padding-top: var(--sw-space-3);
+  }
+  .app-example {
+    display: block;
+    min-height: var(--sw-control-h);
+    padding: var(--sw-space-1) var(--sw-space-2);
+    background: var(--sys-control-bg);
+    border: 1px solid var(--sw-input-border);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .app-log {
+    width: 100%;
+    height: 55vh;
+    resize: vertical;
+    font-family: var(--sw-font-mono);
+    white-space: pre;
+    user-select: text;
+  }
+  .app-stage-grid {
+    display: grid;
+    grid-template-columns: max-content 1fr 120px;
+    gap: var(--sw-space-2) var(--sw-space-3);
+    align-items: center;
+  }
+  .app-stage-row {
+    display: contents;
+  }
+  .app-stage-title {
+    font-weight: var(--sw-button-weight);
+  }
+  .app-stage-row.is-waiting .app-stage-status {
+    color: var(--sys-text-muted);
+  }
+  .app-stage-row.is-done .app-stage-status {
+    color: var(--sw-ok);
+  }
+  .app-stage-row.is-error .app-stage-status,
+  .app-stage-row.is-noOutput .app-stage-status {
+    color: var(--sw-warn);
+  }
+  .app-stage-row.is-aborted .app-stage-status {
+    color: var(--sw-err);
+  }
+  .app-result-line {
+    min-height: 1.4em;
+    margin: var(--sw-space-3) 0;
+  }
+  .app-multiple-status {
+    align-items: center;
+    margin-bottom: var(--sw-space-3);
+  }
+  .app-tree-box {
+    max-height: 50vh;
+    overflow: auto;
+    margin-top: var(--sw-space-3);
+    padding: var(--sw-space-2);
+    background: var(--sw-input-bg);
+    border: 1px solid var(--sw-input-border);
+  }
+  .app-tree {
+    margin: 0;
+    padding-left: var(--sw-space-5);
+    list-style: none;
+  }
+  .app-tree-label {
+    display: inline-block;
+    padding: 2px 0 2px calc(var(--sw-check-size) + var(--sw-space-2));
+    color: var(--sys-text-secondary);
+  }
+
+  /* ── Phones: the list above, the folders below it. ── */
+  [data-layout^="mobile"] .app-body {
+    flex-direction: column-reverse;
+  }
+  [data-layout^="mobile"] .app-side {
+    flex: 0 0 auto;
+    max-height: 30vh;
+    border-right: 0;
+    border-top: 1px solid var(--sys-border-dark);
+  }
+  [data-layout^="mobile"] .app-stage-grid {
+    grid-template-columns: 1fr auto;
+  }
+  [data-layout^="mobile"] .app-stage-progress {
+    grid-column: 1 / -1;
+  }
+}
