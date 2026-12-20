@@ -1,6 +1,6 @@
 // "Play directly": plays a converted wave through Web Audio.
 import { createSignal } from "solid-js";
-import { FREQUENCY, type Wave } from "@bmx2wav/core";
+import type { Wave } from "@bmx2wav/core";
 
 let context: AudioContext | undefined;
 let source: AudioBufferSourceNode | undefined;
@@ -19,10 +19,11 @@ export function stop(): void {
 
 export async function play(wave: Wave): Promise<void> {
   stop();
-  context ??= new AudioContext({ sampleRate: FREQUENCY });
+  // The context runs at the device rate; a buffer at another rate is resampled by the browser.
+  context ??= new AudioContext();
   await context.resume();
   const [l, r] = wave.toFloat32();
-  const buffer = context.createBuffer(2, Math.max(1, l.length), FREQUENCY);
+  const buffer = context.createBuffer(2, Math.max(1, l.length), wave.sampleRate);
   buffer.copyToChannel(l as Float32Array<ArrayBuffer>, 0);
   buffer.copyToChannel(r as Float32Array<ArrayBuffer>, 1);
   const s = context.createBufferSource();

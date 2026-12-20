@@ -107,10 +107,22 @@ read-only and every result lands in the list.
 
 ## Where the port behaves differently
 
-The port follows the C++ code closely, down to the resampling filter, the 32-bit internal sample
-range, the `>> 16` when writing 16-bit output and the order errors are reported in. These are the
-places it deliberately does something else, each because the original produced wrong output, crashed,
-or could not apply outside Windows:
+The port follows the C++ code closely in how it reads charts, places sounds and reports errors. These
+are the places it deliberately does something else, because the original produced wrong output,
+crashed, could not apply outside Windows, or was held back by limits of its time:
+
+- **Audio quality** — the original mixed at 44.1 kHz only, resampled 22.05 and 11.025 kHz files by
+  averaging neighbouring samples and every other rate by straight-line interpolation (which aliases),
+  read only mono and stereo files, rounded Ogg sounds to 16 bits, cut samples to whole numbers after
+  every volume change, and wrote 16-bit WAV with `>> 16` (rounding down). Now any input rate is
+  resampled with a band-limited (windowed-sinc) filter, files with any number of channels are read
+  (the first two as left and right), 64-bit float WAV is read, sounds keep full precision through
+  mixing, and samples are clipped and rounded only when written.
+- **Output format** — new parameters `OutputSampleRate` (default 44100; any rate from 8000 to
+  768000; the mix itself runs at that rate) and `OutputBitDepth` (16, 24, or 32 for 32-bit float WAV;
+  32-bit float keeps values past full scale). Both are in the parameter editor's Output page and in
+  the INI (`--set OutputSampleRate=48000` on the command line). Full scale is now symmetric, so a
+  peak-normalized 16-bit file reaches ±32767 rather than -32768.
 
 - **WAV playing range end bar** — the original used `max(end bar, last bar with objects)`, so a smaller end bar did nothing. The end bar now limits the conversion.
 - **Bar length change** — `#xxx02` with an unreadable value was accepted with an uninitialised ratio (`!parsed && ratio <= 0`); an unreadable or non-positive ratio is now the "invalid bar length change" error.
@@ -118,7 +130,7 @@ or could not apply outside Windows:
 - **BMSON numbers** — BPM, STOP and similar values were written with six significant digits (`133.3333` became `133.333`, which drifts); they keep full precision.
 - **BMSON to BMS** — 2P lanes (9 to 16) went to wrong channels and long notes never became `51`–`69` channels; both are fixed. Identical sound slices now share one WAV (the original compared them by pointer, so every object got its own file and large charts ran out of `ZZ`). A continuation note after its sound has ended no longer stops the conversion. The `.bms` is written in Shift_JIS as before.
 - **Few-sample normalize on silence** divided by zero; it now leaves the volume alone. A disposal rate of 0 ppm normalizes to the peak.
-- **Audio files** — the file's own signature decides WAV or Ogg (BMS packages often hold Ogg data in `.wav` files; the original went by the extension only). WAV files in `WAVE_FORMAT_EXTENSIBLE`, 32-bit integer and 32-bit float are read, a data chunk cut short is read as far as it goes, and an odd-sized chunk's pad byte is skipped. A one-sample file at an unusual rate, or an empty file, makes an empty sound instead of reading out of bounds.
+- **Audio files** — the file's own signature decides WAV or Ogg (BMS packages often hold Ogg data in `.wav` files; the original went by the extension only). WAV files in `WAVE_FORMAT_EXTENSIBLE`, 32-bit integer and 32 and 64-bit float are read, a data chunk cut short is read as far as it goes, and an odd-sized chunk's pad byte is skipped. A one-sample file at an unusual rate, or an empty file, makes an empty sound instead of reading out of bounds.
 - **`#LNOBJ` with a value that is not a word** made the original throw; it is now only the "invalid LNOBJ" error.
 - **File names** — paths accept `/` and `\` and file lookups ignore letter case, as Windows does. With "Remove characters that cannot be used as file paths" on, `/` and `\` are removed from `%header%(...)` values rather than from the whole path, because `/` is a separator here.
 - **Never overwrite** — the original's numbering for a free file name lived in its TTL library, which is not in this repository; the port uses `name(2).wav`, `name(3).wav` and so on.

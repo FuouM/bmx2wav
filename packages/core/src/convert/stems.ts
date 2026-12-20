@@ -7,7 +7,7 @@
 import type { BmsData } from "../base/bms-data.ts";
 import { ChannelKind } from "../base/channel.ts";
 import { type Word, w, wordToString } from "../base/word.ts";
-import { FREQUENCY, type Wave } from "../audio/wave.ts";
+import type { Wave } from "../audio/wave.ts";
 
 export const StemMode = {
   /** No stems: only the full mix is written. */
@@ -217,7 +217,8 @@ const FFT_SIZE = 1024;
 export function soundFeatures(wave: Wave): SoundFeatures | undefined {
   const total = wave.positiveLength;
   if (total === 0) return undefined;
-  const n = Math.min(total, Math.round(ANALYSIS_SECONDS * FREQUENCY));
+  const rate = wave.sampleRate;
+  const n = Math.min(total, Math.round(ANALYSIS_SECONDS * rate));
   const mono = new Float64Array(n);
   let peak = 0;
   let peakAt = 0;
@@ -241,17 +242,17 @@ export function soundFeatures(wave: Wave): SoundFeatures | undefined {
   for (let i = 0; i < half; i += 1) first += mono[i]! * mono[i]!;
   for (let i = half; i < n; i += 1) second += mono[i]! * mono[i]!;
   return {
-    duration: total / FREQUENCY,
-    centroid: spectralCentroid(mono),
-    zeroCrossingRate: (crossings / n) * FREQUENCY,
-    attack: peakAt / FREQUENCY,
+    duration: total / rate,
+    centroid: spectralCentroid(mono, rate),
+    zeroCrossingRate: (crossings / n) * rate,
+    attack: peakAt / rate,
     sustain: first === 0 ? 0 : Math.sqrt(second / Math.max(1, n - half) / (first / half)),
     level: Math.sqrt(sumSq / n),
   };
 }
 
 /** Power-weighted mean frequency over Hann-windowed frames. */
-function spectralCentroid(mono: Float64Array): number {
+function spectralCentroid(mono: Float64Array, rate: number): number {
   const re = new Float64Array(FFT_SIZE);
   const im = new Float64Array(FFT_SIZE);
   const power = new Float64Array(FFT_SIZE / 2);
@@ -269,7 +270,7 @@ function spectralCentroid(mono: Float64Array): number {
   let num = 0;
   let den = 0;
   for (let k = 1; k < FFT_SIZE / 2; k += 1) {
-    num += power[k]! * ((k * FREQUENCY) / FFT_SIZE);
+    num += power[k]! * ((k * rate) / FFT_SIZE);
     den += power[k]!;
   }
   return den === 0 ? 0 : num / den;

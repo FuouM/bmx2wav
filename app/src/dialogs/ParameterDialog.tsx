@@ -2,6 +2,7 @@
 // hands back. Load / Save read and write the original's INI format.
 import { createMemo, createSignal, For, Show } from "solid-js";
 import {
+  COMMON_SAMPLE_RATES,
   decodeText,
   NormalizeKind,
   parameterFromIni,
@@ -173,6 +174,31 @@ export function ParameterDialog(props: ParameterDialogProps) {
             L("PPS_OUTPUT_OGG_BASE_QUALITY_LABEL"),
             <NumericUpDown value={draft().oggBaseQuality} min={-0.1} max={1} step={0.1} decimals={1} disabled={!draft().outputAsOgg} onChange={(v) => set("oggBaseQuality", v)} />,
           )}
+          <div class="sw-row sw-gap-3 sw-wrap">
+            {field(
+              A("sampleRate"),
+              <Select
+                value={String(draft().outputSampleRate)}
+                options={[...new Set([...COMMON_SAMPLE_RATES, draft().outputSampleRate])].sort((a, b) => a - b).map((r) => ({ value: String(r), label: `${r} Hz` }))}
+                aria-label={A("sampleRate")}
+                onChange={(v) => set("outputSampleRate", Number(v))}
+              />,
+            )}
+            {field(
+              A("bitDepth"),
+              <Select
+                value={String(draft().outputBitDepth)}
+                disabled={draft().outputAsOgg}
+                options={[
+                  { value: "16", label: A("bits16") },
+                  { value: "24", label: A("bits24") },
+                  { value: "32", label: A("bits32") },
+                ]}
+                aria-label={A("bitDepth")}
+                onChange={(v) => set("outputBitDepth", Number(v))}
+              />,
+            )}
+          </div>
           <Checkbox checked={draft().neverOverwriteOutputFile} text={L("PPS_OUTPUT_NEVER_OVERWRITE_CHECK")} onChange={(v) => set("neverOverwriteOutputFile", v)} />
           <Checkbox checked={draft().removeCanNotUseCharacterAsFilePath} text={L("PPS_OUTPUT_REMOVE_CHAR_CHECK")} onChange={(v) => set("removeCanNotUseCharacterAsFilePath", v)} />
           <GroupBox
@@ -228,7 +254,7 @@ export function ParameterDialog(props: ParameterDialogProps) {
           <Checkbox checked={draft().insertFrontSilence} text={L("PPS_MIXIN_INSERT_FRONT_SILENCE_CHECK")} onChange={(v) => set("insertFrontSilence", v)} />
           {field(
             L("PPS_MIXIN_INSERT_FRONT_SILENCE_SECOND_LABEL"),
-            <NumericUpDown value={draft().insertFrontSilenceSecond} min={0} max={60} step={0.1} decimals={1} disabled={!draft().insertFrontSilence} onChange={(v) => set("insertFrontSilenceSecond", v)} />,
+            <NumericUpDown value={draft().insertFrontSilenceSecond} min={0} max={3600} step={0.1} decimals={1} disabled={!draft().insertFrontSilence} onChange={(v) => set("insertFrontSilenceSecond", v)} />,
           )}
         </Show>
 
@@ -256,7 +282,7 @@ export function ParameterDialog(props: ParameterDialogProps) {
               />,
             )}
           </GroupBox>
-          {field(L("PPS_AUDIO_VOLUME_LABEL"), <NumericUpDown value={draft().volume} min={0} max={10000} onChange={(v) => set("volume", v)} />)}
+          {field(L("PPS_AUDIO_VOLUME_LABEL"), <NumericUpDown value={draft().volume} min={0} max={1000000} onChange={(v) => set("volume", v)} />)}
         </Show>
 
         <Show when={tab() === "after"}>
