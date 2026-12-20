@@ -7,6 +7,8 @@ import { SOULWINDOW_OPTIONS } from "./src/soulwindow-options.ts";
 export default defineConfig({
   base: process.env.BASE ?? "./",
   plugins: [solid(), soulwindow(SOULWINDOW_OPTIONS)],
+  // The archive worker loads libarchive with a dynamic import, which needs module workers.
+  worker: { format: "es" },
   build: {
     target: "es2022",
     outDir: "dist",

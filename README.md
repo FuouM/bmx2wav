@@ -22,6 +22,7 @@ differently from it.
 - Volume adjustment (normalization) function
 - BMX2WAV Searcher for finding the BMS files you want to convert
 - Batch conversion functionality
+- Opens BMS packages straight from .zip, .7z and .rar files, and saves results as one .zip
 - Allows collaboration with other programs (e.g., MP3 conversion) after conversion (command line)
 - Extension scripts in JavaScript
 - Localization support, currently supporting Japanese and English
@@ -53,8 +54,8 @@ node packages/cli/src/main.ts convert song.bms      # the command line
 The window is also online at https://fuoum.github.io/bmx2wav/ (published from `master` by
 `.github/workflows/pages.yml`).
 
-In the window, add a folder of BMS packages with Add folder (or drop folders on it), select a BMS and
-press Convert. The converted file is written next to the BMS as WAV or OGG (in Chrome and Edge), or
+In the window, add a folder of BMS packages with Add folder (or drop folders, or `.zip` / `.7z` /
+`.rar` packages, on it), select a BMS and press Convert. The converted file is written next to the BMS as WAV or OGG (in Chrome and Edge), or
 kept for download (in other browsers). `npm run build` builds the window as static files in
 `app/dist` and bundles the command into `packages/cli/dist/bmx2wav.mjs`.
 

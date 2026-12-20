@@ -8,10 +8,11 @@
     "bmx2wav": "dist/bmx2wav.mjs"
   },
   "scripts": {
-    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/bmx2wav.mjs --banner:js=\"#!/usr/bin/env node\""
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/bmx2wav.mjs --external:libarchive.js --banner:js=\"#!/usr/bin/env node\""
   },
   "dependencies": {
-    "@bmx2wav/core": "3.0.0-alpha.1"
+    "@bmx2wav/core": "3.0.0-alpha.1",
+    "libarchive.js": "^2.0.2"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

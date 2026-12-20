@@ -6,7 +6,7 @@ import path from "node:path";
 import { main } from "../src/main.ts";
 import { io } from "../src/io.ts";
 import { wav } from "../../core/test/helpers.ts";
-import { encodeShiftJis } from "@bmx2wav/core";
+import { encodeShiftJis, zipToBytes, bytesSource, readZipEntries } from "@bmx2wav/core";
 
 let dir = "";
 let stdout = "";
@@ -96,6 +96,27 @@ test("a script module changes the output path", async () => {
   const [code] = await run("convert", path.join(dir, "Song", "a.bms"), "-q", "--script", script);
   assert.equal(code, 0);
   assert.ok(fs.existsSync(path.join(dir, "Song", "renamed.wav")));
+});
+
+test("convert opens a zip or 7z, writes beside it in a folder, or into one zip with --zip", async () => {
+  // The chart names its sound in Shift_JIS; the archive stores the name as UTF-8.
+  const zip = await zipToBytes([
+    { name: "Pack/a.bms", data: encodeShiftJis("#BPM 120\n#WAV01 音.wav\n#00111:01\n") },
+    { name: "Pack/音.wav", data: wav([[1000, 2000, 1000]]) },
+  ]);
+  fs.writeFileSync(path.join(dir, "pack.zip"), zip);
+  let [code, out] = await run("convert", path.join(dir, "pack.zip"), "-q");
+  assert.equal(code, 0, out);
+  assert.ok(fs.existsSync(path.join(dir, "pack", "Pack", "a.wav")));
+
+  fs.copyFileSync(new URL("../../core/test/fixtures/package.7z", import.meta.url), path.join(dir, "package.7z"));
+  const target = path.join(dir, "out", "all.zip");
+  [code, out] = await run("convert", path.join(dir, "pack.zip", "Pack", "a.bms"), path.join(dir, "package.7z", "曲", "song.bms"), "-q", "--zip", target);
+  assert.equal(code, 0, out);
+  assert.match(out, /2 files written to/);
+  const names = (await readZipEntries(bytesSource(new Uint8Array(fs.readFileSync(target))))).map((e) => e.name);
+  assert.deepEqual(names, ["pack/Pack/a.wav", "package/曲/song.wav"]);
+  assert.ok(!fs.existsSync(path.join(dir, "package")), "nothing written beside the 7z");
 });
 
 test("usage errors exit with 2", async () => {

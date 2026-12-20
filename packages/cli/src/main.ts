@@ -33,8 +33,10 @@ import {
   translateTemplatePath,
   TEMPLATE_FUNCTIONS,
   type Language,
+  type FileSystem,
 } from "@bmx2wav/core";
 import { NodeFileSystem } from "./node-fs.ts";
+import { ArchiveAwareFileSystem } from "./archives.ts";
 import { runProgram } from "./run-program.ts";
 import { flag, last, parseArgs, type Parsed } from "./args.ts";
 import { runTool } from "./tools.ts";
@@ -45,7 +47,7 @@ const fsys = new NodeFileSystem();
 const USAGE = `bmx2wav ${VERSION}: BMS / BMSON to WAV or Ogg
 
 Usage:
-  bmx2wav convert <file.bms|file.bmson>... [options]
+  bmx2wav convert <file.bms|file.bmson|pack.zip|pack.7z|pack.rar>... [options]
   bmx2wav info <file>                       headers, counts, playing time and errors
   bmx2wav bmson2bms <file.bmson> [--out <folder>]
   bmx2wav search <folder> [--method all|maxlevel] [--group <n>] [--tsv]
@@ -63,6 +65,11 @@ Convert options:
   --log <file>             append the detailed log to a file
   -q, --quiet              print only the summary
   --lang <en|ja>           message language (default: from LANG)
+  --zip <out.zip>          put every output file into one zip instead of writing them
+  --name-encoding <enc>    zip names not marked UTF-8: auto (UTF-8, else Shift_JIS), shift_jis, euc-kr, gbk...
+
+An archive converts every chart in it (or name one: pack.zip/Song/a.bms). Files are read from the
+archive in memory; outputs go to a folder named after it next to it (pack.zip -> pack/), or to --zip.
 `;
 
 function makeOutput(quiet: boolean, sinks: ((s: string) => void)[] = []): Output & { text: string } {
@@ -115,25 +122,27 @@ async function loadScript(file: string, api: ScriptApi): Promise<void> {
   await runScriptModule(await import(pathToFileURL(path.resolve(resolved)).href), api);
 }
 
-const host = {
-  fs: fsys,
+const hostFor = (files: FileSystem) => ({
+  fs: files,
   applicationDirectory: path.dirname(process.argv[1] ?? "."),
   runProgram,
   memoryUsageMB: () => process.memoryUsage().rss / 1000 / 1000,
-};
+});
+const host = hostFor(fsys);
 
-async function convertOne(parameter: ConvertParameter, quiet: boolean): Promise<Converter> {
+async function convertOne(parameter: ConvertParameter, quiet: boolean, files: FileSystem = fsys): Promise<Converter> {
   const logSinks: ((s: string) => void)[] = [];
   let pendingLog = "";
   if (parameter.outputLog && parameter.logFilePath !== "") logSinks.push((s) => (pendingLog += s));
   const out = makeOutput(quiet, logSinks);
-  const api = createScriptApi({ fs: fsys, out, callbacks: defaultScriptCallbacks(out, host), runProgram, commonParameterName: () => parameter.name });
+  const h = hostFor(files);
+  const api = createScriptApi({ fs: files, out, callbacks: defaultScriptCallbacks(out, h), runProgram, commonParameterName: () => parameter.name });
   if (parameter.useScriptFile && parameter.scriptFilePath !== "") await loadScript(parameter.scriptFilePath, api);
-  const converter = new Converter(parameter, host, chainCallbacks(scriptToConverterCallbacks(api.callbacks)));
+  const converter = new Converter(parameter, h, chainCallbacks(scriptToConverterCallbacks(api.callbacks)));
   try {
     await converter.convert();
   } finally {
-    if (pendingLog !== "") await fsys.appendText(parameter.logFilePath, pendingLog);
+    if (pendingLog !== "") await files.appendText!(parameter.logFilePath, pendingLog);
   }
   return converter;
 }
@@ -142,16 +151,53 @@ async function cmdConvert(p: Parsed): Promise<number> {
   if (p.positionals.length === 0) throw new UsageError("convert needs at least one BMS file");
   const base = await loadParameter(p);
   const quiet = flag(p, "quiet");
+  const encoding = last(p, "name-encoding") ?? "auto";
+  if (encoding !== "auto") {
+    try {
+      new TextDecoder(encoding);
+    } catch {
+      throw new UsageError(`unknown --name-encoding: ${encoding}`);
+    }
+  }
+  const files = new ArchiveAwareFileSystem(fsys, encoding);
   const rows: [string, string, string][] = [];
   let worst = 0;
-  for (const input of p.positionals) {
-    const converter = await convertOne({ ...base, inputFilePath: input }, quiet);
-    const result = converter.result;
-    if (result !== "Success") worst = Math.max(worst, result === "WithError" ? 1 : 2);
-    rows.push([input, result + (converter.outputFilePath !== "" && !converter.isAborted ? ` -> ${converter.outputFilePath}` : ""), errorLevelToString(converter.mostSeriousErrorLevel)]);
-    if (!quiet && p.positionals.length > 1) io.out("\n");
+  try {
+    const zip = last(p, "zip");
+    if (zip !== undefined) await files.writeToZip(zip);
+    // Archives expand to their charts; "pack.zip/Song/a.bms" names one chart inside.
+    const inputs: string[] = [];
+    for (const input of p.positionals) {
+      const found = await files.archiveOf(input);
+      if (found === undefined) {
+        inputs.push(input);
+        continue;
+      }
+      if (found.inner !== "") {
+        await files.mount(found.archive);
+        inputs.push(`${found.archive}/${found.inner}`);
+        continue;
+      }
+      const charts = await files.charts(found.archive);
+      if (charts.length === 0) {
+        rows.push([input, "No BMS files in the archive", "-"]);
+        worst = Math.max(worst, 2);
+      }
+      inputs.push(...charts);
+    }
+    for (const input of inputs) {
+      const converter = await convertOne({ ...base, inputFilePath: input }, quiet, files);
+      const result = converter.result;
+      if (result !== "Success") worst = Math.max(worst, result === "WithError" ? 1 : 2);
+      const written = converter.outputFilePath === "" || converter.isAborted ? "" : ` -> ${zip !== undefined ? files.zipName(converter.outputFilePath) : files.redirect(converter.outputFilePath)}`;
+      rows.push([input, result + written, errorLevelToString(converter.mostSeriousErrorLevel)]);
+      if (!quiet && inputs.length > 1) io.out("\n");
+    }
+  } finally {
+    const done = await files.close();
+    printTable([tPlain("MULTIPLE_COLUMN_BMS"), tPlain("MULTIPLE_COLUMN_RESULT"), tPlain("MULTIPLE_COLUMN_MOST_SERIOUS_ERROR")], rows);
+    if (done !== undefined) io.out(`${done.count} files written to ${done.zip}\n`);
   }
-  printTable([tPlain("MULTIPLE_COLUMN_BMS"), tPlain("MULTIPLE_COLUMN_RESULT"), tPlain("MULTIPLE_COLUMN_MOST_SERIOUS_ERROR")], rows);
   return worst;
 }
 
@@ -261,7 +307,7 @@ function printTable(header: string[], rows: string[][]): void {
 class UsageError extends Error {}
 
 export async function main(argv: string[]): Promise<number> {
-  const valued = new Set(["param", "set", "output", "quality", "script", "log", "lang", "out", "method", "group", "write", "input", "volume"]);
+  const valued = new Set(["param", "set", "output", "quality", "script", "log", "lang", "out", "method", "group", "write", "input", "volume", "zip", "name-encoding"]);
   const p = parseArgs(argv, valued, { p: "param", o: "output", q: "quiet", h: "help" });
   const lang = last(p, "lang");
   setLanguage(lang === "ja" || lang === "en" ? (lang as Language) : detectLanguage(process.env.LC_ALL ?? process.env.LANG));
