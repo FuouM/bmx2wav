@@ -52,6 +52,7 @@ export * from "./convert/errors.ts";
 export * from "./convert/parameter.ts";
 export * from "./convert/template.ts";
 export * from "./convert/converter.ts";
+export * from "./convert/stems.ts";
 export * from "./convert/session.ts";
 export * from "./convert/bmson-to-bms.ts";
 export * from "./script.ts";

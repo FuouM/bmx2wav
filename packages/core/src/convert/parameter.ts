@@ -1,6 +1,7 @@
 // Conversion settings, read and written in the original's INI format ([ConvertParameter] section).
 import { ErrorLevel, errorLevelFromString, errorLevelToString } from "../constants.ts";
 import { parseDouble, parseInteger } from "../format.ts";
+import { DEFAULT_STEM_SOUND_GROUPS, StemMode, stemModeFromString, stemModeToString } from "./stems.ts";
 
 export const NormalizeKind = {
   Default: 0,
@@ -31,6 +32,10 @@ export interface ConvertParameter {
   neverOverwriteOutputFile: boolean;
   removeCanNotUseCharacterAsFilePath: boolean;
   outputFileTemplate: string;
+  /** Stems written next to the output (new in the port). StemMode.None writes only the mix. */
+  stemMode: StemMode;
+  /** Group count for StemMode.Sounds. */
+  stemSoundGroups: number;
   // BMS
   readAsUtf8: boolean;
   ignoreBgaChannel: boolean;
@@ -82,6 +87,8 @@ export function defaultParameter(): ConvertParameter {
     neverOverwriteOutputFile: true,
     removeCanNotUseCharacterAsFilePath: true,
     outputFileTemplate: "%change_auto_extension%{%input%}%",
+    stemMode: StemMode.None,
+    stemSoundGroups: DEFAULT_STEM_SOUND_GROUPS,
     readAsUtf8: false,
     ignoreBgaChannel: true,
     notNestingIfStatement: true,
@@ -110,7 +117,7 @@ export function defaultParameter(): ConvertParameter {
   };
 }
 
-type Kind = "string" | "bool" | "int" | "double" | "error" | "normalize";
+type Kind = "string" | "bool" | "int" | "double" | "error" | "normalize" | "stem";
 
 /** INI key, field, type: the original's Tag names. */
 const FIELDS: [string, keyof ConvertParameter, Kind][] = [
@@ -124,6 +131,8 @@ const FIELDS: [string, keyof ConvertParameter, Kind][] = [
   ["NeverOverwriteOutputFile", "neverOverwriteOutputFile", "bool"],
   ["RemoveCanNotUseCharacterAsFilePath", "removeCanNotUseCharacterAsFilePath", "bool"],
   ["OutputFileTemplate", "outputFileTemplate", "string"],
+  ["StemMode", "stemMode", "stem"],
+  ["StemSoundGroups", "stemSoundGroups", "int"],
   ["ReadAsUTF8", "readAsUtf8", "bool"],
   ["IgnoreBgaChannel", "ignoreBgaChannel", "bool"],
   ["NotNestingIfStatement", "notNestingIfStatement", "bool"],
@@ -213,7 +222,11 @@ export function parameterFromIni(text: string, base: ConvertParameter = defaultP
       case "normalize": {
         const i = NORMALIZE_NAMES.indexOf(raw as (typeof NORMALIZE_NAMES)[number]);
         value = i >= 0 ? i : numberInRange(raw, 0, 4);
+        break;
       }
+      case "stem":
+        value = stemModeFromString(raw) ?? numberInRange(raw, 0, 5);
+        break;
     }
     if (value !== undefined) record[field] = value;
   }
@@ -241,6 +254,9 @@ export function parameterToIni(p: ConvertParameter): string {
         break;
       case "normalize":
         text = normalizeKindToString(Number(v));
+        break;
+      case "stem":
+        text = stemModeToString(Number(v));
         break;
       default:
         text = String(v);
