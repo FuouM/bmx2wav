@@ -51,6 +51,17 @@ sounds are read from beside each chart, as before.
   or Ogg.
 - **After process** (running a program when a file is written) works in the command-line tool only;
   the parameter keeps those settings so the same INI works there.
+- **Tools > Start BMX2WAV Searcher** searches an added folder with the original's two methods, with
+  its column groups and display filters, exports TSV (clipboard) or CSV, and adds what it found to
+  the BMS list.
+- **Tools > Execute script file** runs a JavaScript script for the window, like the original's
+  startup scripts: it can replace column groups, the first column and the entry dialog's items, add
+  "Run script function" items to the right-click menu, and override conversion callbacks (under a
+  parameter's own script). Scripts run this way are remembered and run again on **Reload script
+  files** and at the next start; **Forget script files** drops them. `puts` / `print` go to the
+  script output window.
+- **Tools > Script tools** runs the original's `script_tools` (encode to Ogg, decode to WAV, change
+  volume, check a folder's sounds, make missing WAV / Ogg twins) on the added folders.
 - Settings (the common parameter, the column group, the language, theme and layout) are kept in the
   browser's local storage. **Save settings** downloads the parameter as the original's INI;
   **Load settings** reads one, UTF-8 or the Shift_JIS files BMX2WAV 2 wrote.

@@ -10,9 +10,10 @@ import {
   Parser,
   ErrorLevel,
   type ConvertParameter,
+  type FileSystem,
   type ListEntry,
 } from "@bmx2wav/core";
-import { BrowserFileSystem } from "./browser-fs.ts";
+import { BrowserFileSystem, rootOf } from "./browser-fs.ts";
 
 export interface Entry extends ListEntry {
   id: number;
@@ -178,4 +179,26 @@ export function keepForDownload(path: string, data: Uint8Array): void {
 }
 export function clearDownloads(): void {
   setDownloads([]);
+}
+
+/**
+ * The added folders for tools that write: files go into folders the user allowed writing to and to
+ * the download list otherwise. `kept` lists what went to downloads.
+ */
+export function outputFileSystem(writableRoots: ReadonlySet<string>): FileSystem & { kept: string[] } {
+  const kept: string[] = [];
+  const canWrite = (path: string) => fs.isWritable(path) && writableRoots.has((rootOf(path) ?? "").toLowerCase());
+  return {
+    kept,
+    readFile: (p) => fs.readFile(p),
+    exists: async (p) => (await fs.exists(p)) || downloads().some((d) => d.path.toLowerCase() === p.toLowerCase()),
+    listDirectory: (p) => fs.listDirectory(p),
+    writeFile: async (p, data) => {
+      if (canWrite(p)) await fs.writeFile(p, data);
+      else {
+        keepForDownload(p, data);
+        kept.push(p);
+      }
+    },
+  };
 }

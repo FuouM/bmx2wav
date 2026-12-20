@@ -95,6 +95,23 @@ const APP_STRINGS = {
   unsavedParameter: { en: "Discard the changes to this parameter?", ja: "このパラメータの変更を破棄しますか?" },
   iniFile: { en: "Parameter file (*.ini)", ja: "パラメータファイル (*.ini)" },
   loadedFrom: { en: "Loaded %s", ja: "%s を読み込みました" },
+  keptFiles: { en: "%d files are in the Converted files list for download.", ja: "%d 個のファイルを「変換したファイル」に保持しました。" },
+  addToList: { en: "Add to BMS list", ja: "BMS リストに追加" },
+  addSelectedToList: { en: "Add selected to BMS list", ja: "選択を BMS リストに追加" },
+  searchFolder: { en: "Folder to search", ja: "検索するフォルダ" },
+  scriptTools: { en: "Script tools", ja: "スクリプトツール" },
+  tool: { en: "Tool", ja: "ツール" },
+  toolTarget: { en: "File or folder", ja: "ファイルまたはフォルダ" },
+  toolFolder: { en: "Folder", ja: "フォルダ" },
+  toolEncodeOgg: { en: "Encode a sound to Ogg", ja: "音声を Ogg にエンコード" },
+  toolDecodeWav: { en: "Decode a sound to WAV", ja: "音声を WAV にデコード" },
+  toolVolume: { en: "Change the volume of a WAV (or every WAV in a folder)", ja: "WAV の音量を変更（フォルダ内の全 WAV も可）" },
+  toolCheckWavs: { en: "Check the sounds of a folder", ja: "フォルダ内の音声をチェック" },
+  toolConvertFolder: { en: "Make the missing WAV / Ogg of every sound in a folder", ja: "フォルダ内の全音声の足りない WAV / Ogg を作成" },
+  oggQuality: { en: "Ogg quality (-0.1 to 1.0)", ja: "Ogg の品質（-0.1～1.0）" },
+  run: { en: "Run", ja: "実行" },
+  forgetScripts: { en: "Forget script files", ja: "スクリプトファイルを解除" },
+  scriptsLoaded: { en: "Script files in use: %s", ja: "使用中のスクリプト: %s" },
 } as const satisfies Record<string, Record<Language, string>>;
 
 export type AppStringKey = keyof typeof APP_STRINGS;

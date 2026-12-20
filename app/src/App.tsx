@@ -1,7 +1,7 @@
 // The main window: menu bar, tool bar, the added folders, the BMS list and the status bar, with the
 // dialogs it opens. Mirrors the original's main window (main_window.cpp).
-import { createMemo, createSignal, For, Show } from "solid-js";
-import { defaultParameter, fullPathColumn, mainColumnGroups, Path, VERSION, type ConvertParameter, type RandomTreeNode } from "@bmx2wav/core";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { defaultParameter, errorText, fullPathColumn, Path, VERSION, type ConvertParameter, type RandomTreeNode } from "@bmx2wav/core";
 import { Banner, Button, DropZone, EmptyState, Icon, Modal, Select } from "soulwindow/solid";
 import { MenuBar, type MenuDef, type MenuItemDef } from "soulwindow/solid/pro";
 import { A, L, language } from "./i18n.ts";
@@ -42,15 +42,29 @@ import { MultipleDialog, type MultipleRow } from "./dialogs/MultipleDialog.tsx";
 import { EntryDialog } from "./dialogs/EntryDialog.tsx";
 import { SettingsDialog } from "./dialogs/SettingsDialog.tsx";
 import { BmsonDialog } from "./dialogs/BmsonDialog.tsx";
+import { SearcherDialog } from "./dialogs/SearcherDialog.tsx";
+import { ToolsDialog } from "./dialogs/ToolsDialog.tsx";
+import { LogDialog } from "./dialogs/LogDialog.tsx";
+import { appScriptApi, appScriptCallbacks, clearScriptOutput, executeScript, forgetScripts, reloadScripts, scriptOutput, scripts } from "./app-script.ts";
+import { entryProcessorItems } from "./entry-processors.ts";
+import { messageBox } from "./dialogs/MessageBox.tsx";
 
 /** Which parameter the dialog edits, with the value it opened with (so list updates do not reset it). */
 type ParameterTarget = { kind: "common"; parameter: ConvertParameter } | { kind: "individual"; ids: number[]; parameter: ConvertParameter };
 
 export function App() {
   // ── Columns and sorting ──
-  const groups = createMemo(() => (language(), mainColumnGroups(() => commonParameter().name)));
+  // Column groups, the first column and the entry dialog's items come from the window's script API
+  // (the defaults unless a script replaced them); it is rebuilt when the language changes.
+  createEffect(
+    () => language(),
+    () => void reloadScripts(),
+    { defer: true },
+  );
+  const groups = () => appScriptApi().columnGroups;
   const group = () => groups()[Math.min(columnGroupIndex(), groups().length - 1)] ?? groups()[0]!;
-  const firstColumn = createMemo(() => (language(), { ...fullPathColumn(), name: L("MAIN_DEFAULT_FIRST_COLUMN_NAME") }));
+  const defaultFirstColumn = createMemo(() => (language(), { ...fullPathColumn(), name: L("MAIN_DEFAULT_FIRST_COLUMN_NAME") }));
+  const firstColumn = () => appScriptApi().firstColumn ?? defaultFirstColumn();
   const [sort, setSort] = createSignal<SortState | undefined>(undefined);
   const sortText = () => {
     const s = sort();
@@ -67,6 +81,10 @@ export function App() {
   const [showSettings, setShowSettings] = createSignal(false);
   const [showBmson, setShowBmson] = createSignal(false);
   const [showAbout, setShowAbout] = createSignal(false);
+  const [showSearcher, setShowSearcher] = createSignal(false);
+  const [showTools, setShowTools] = createSignal(false);
+  const [showScriptOutput, setShowScriptOutput] = createSignal(false);
+  let scriptInput: HTMLInputElement | undefined;
   const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | undefined>(undefined);
   const [dragging, setDragging] = createSignal(false);
   let folderInput: HTMLInputElement | undefined;
@@ -140,12 +158,12 @@ export function App() {
     const writable = await writableFor(list);
     if (list.length === 1) {
       const entry = list[0]!;
-      const run = new ConversionRun(parameterFor(entry), writable);
+      const run = new ConversionRun(parameterFor(entry), writable, appScriptCallbacks());
       setSingleRun(run);
       await run.run(chooseRandom(Path.basename(entry.path)));
       return;
     }
-    const rows = list.map((e) => ({ path: e.path, run: new ConversionRun(parameterFor(e), writable) }));
+    const rows = list.map((e) => ({ path: e.path, run: new ConversionRun(parameterFor(e), writable, appScriptCallbacks()) }));
     setMultiple({ rows, current: 0, aborted: false });
     for (let i = 0; i < rows.length; i++) {
       const state = multiple();
@@ -160,6 +178,21 @@ export function App() {
     if (s === undefined) return;
     s.rows[s.current]?.run.requestAbort();
     setMultiple({ ...s, aborted: true });
+  };
+
+  // ── Scripts ──
+  const runScriptInput = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (file === undefined) return;
+    try {
+      await executeScript(file.name, await file.text());
+    } catch (e) {
+      await messageBox(`${L("MAIN_MB_SCRIPT_ERROR_MSG")}\n\n${file.name}: ${errorText(e)}`, L("MAIN_MB_SCRIPT_ERROR_CAP"));
+    }
+  };
+  const reportReload = async (failed: { name: string; message: string } | undefined) => {
+    if (failed !== undefined) await messageBox(`${L("MAIN_MB_SCRIPT_ERROR_MSG")}\n\n${failed.name}: ${failed.message}`, L("MAIN_MB_SCRIPT_ERROR_CAP"));
   };
 
   // ── Deleting ──
@@ -211,6 +244,14 @@ export function App() {
     {
       label: L("MAIN_MENU_TOOL"),
       items: [
+        { label: L("MAIN_MENU_TOOL_START_SEARCHER"), action: () => setShowSearcher(true) },
+        "separator",
+        { label: L("MAIN_MENU_TOOL_EXECUTE_SQUIRREL_SCRIPT"), action: () => scriptInput?.click() },
+        { label: L("MAIN_MENU_TOOL_RELOAD_SQUIRREL_SCRIPT"), disabled: scripts().length === 0, action: async () => reportReload(await reloadScripts()) },
+        { label: L("MAIN_MENU_TOOL_SHOW_SQUIRREL_OUTPUT_DIALOG"), action: () => setShowScriptOutput(true) },
+        { label: A("forgetScripts"), disabled: scripts().length === 0, action: async () => reportReload(await forgetScripts()) },
+        "separator",
+        { label: `${A("scriptTools")}...`, action: () => setShowTools(true) },
         { label: L("MAIN_MENU_TOOL_CONVERT_BMSON_TO_BMS"), action: () => setShowBmson(true) },
         "separator",
         { label: L("MAIN_MENU_TOOL_SETTINGS"), action: () => setShowSettings(true) },
@@ -226,6 +267,10 @@ export function App() {
     { label: L("MAIN_PO_ENTRY_CONVERT_ONE_BMS"), action: () => void convertEntries(selectedEntries()) },
     { label: L("MAIN_PO_ENTRY_EDIT_INDIVIDUAL_PARAMETER"), action: () => void editIndividual(selectedEntries()) },
     { label: L("MAIN_PO_ENTRY_SHOW_PROPERTY_OF_ENTRY"), action: () => setEntryDialog(one()?.id) },
+    "separator",
+    ...entryProcessorItems(appScriptApi().entryProcessors, selectedEntries, "MAIN_ENTRY_PROCESSOR_MENU_EMPTY").map((it) =>
+      it === "separator" ? it : { ...it, label: `${L("MAIN_PO_ENTRY_PROCESSOR_MENU")}: ${it.label}` },
+    ),
     "separator",
     { label: L("MAIN_PO_ENTRY_DELETE_ENTRY"), action: deleteSelected },
   ];
@@ -303,6 +348,12 @@ export function App() {
           {tbtn("sliders", L("MAIN_TB_EDIT_COMMON_PARAMETER"), () => setParamTarget({ kind: "common", parameter: commonParameter() }))}
           {tbtn("sliders2-vertical", L("MAIN_TB_EDIT_INDIVIDUAL_PARAMETER"), () => void editIndividual(selectedEntries()), none())}
           {tbtn("info-square", L("MAIN_TB_SHOW_PROPERTY_OF_ENTRY"), () => setEntryDialog(one()?.id), none())}
+        </div>
+        <div class="daw-transport-group">
+          {tbtn("search", L("MAIN_TB_START_SEARCHER"), () => setShowSearcher(true))}
+          {tbtn("file-earmark-code", L("MAIN_TB_EXECUTE_SQUIRREL_SCRIPT"), () => scriptInput?.click())}
+          {tbtn("arrow-repeat", L("MAIN_TB_RELOAD_SQUIRREL_SCRIPT"), async () => reportReload(await reloadScripts()), scripts().length === 0)}
+          {tbtn("terminal", L("MAIN_TB_SHOW_SQUIRREL_OUTPUT_DIALOG"), () => setShowScriptOutput(true))}
         </div>
         <div class="daw-transport-group">
           <Button icon={<Icon name="play-fill" />} text={L("MAIN_TB_CONVERT_ONE_BMS")} disabled={none()} onClick={() => void convertEntries(selectedEntries())} />
@@ -401,11 +452,16 @@ export function App() {
         <span class="daw-status-cell">{A("entries", entries().length)}</span>
         <span class="daw-status-cell">{sortText()}</span>
         <span class="daw-status-cell daw-status-cell--grow" />
+        <Show when={scripts().length > 0}>
+          <span class="daw-status-cell ds-muted sw-truncate">{A("scriptsLoaded", scripts().map((x) => x.name).join(", "))}</span>
+        </Show>
         <span class="daw-status-cell ds-muted">{L("MAIN_COLUMN_NAME_PARAMETER")}: {commonParameter().name || "-"}</span>
       </div>
 
       <input ref={(el) => (folderInput = el)} type="file" class="sw-hidden" webkitdirectory multiple aria-label={A("addFolder")} onChange={(ev) => void addFromInput(ev.currentTarget)} />
       <input ref={(el) => (fileInput = el)} type="file" class="sw-hidden" multiple accept=".bms,.bme,.bml,.pms,.bmson" aria-label={A("addFiles")} onChange={(ev) => void addFromInput(ev.currentTarget)} />
+
+      <input ref={(el) => (scriptInput = el)} type="file" class="sw-hidden" accept=".js,.mjs,text/javascript" aria-label={L("MAIN_MENU_TOOL_EXECUTE_SQUIRREL_SCRIPT")} onChange={(ev) => void runScriptInput(ev.currentTarget)} />
 
       <ContextMenu at={menuAt()} items={contextItems()} onClose={() => setMenuAt(undefined)} />
 
@@ -423,6 +479,7 @@ export function App() {
       <EntryDialog
         open={entryDialog() !== undefined}
         entry={entryById(entryDialog())}
+        items={appScriptApi().entryDialogItems}
         onClose={() => setEntryDialog(undefined)}
         onConvert={() => {
           const e = entryById(entryDialog());
@@ -485,6 +542,20 @@ export function App() {
           {A("original")}: BMX2WAV 2.2.1 (C++, Windows)
         </Banner>
       </Modal>
+      <Show when={showSearcher()}>
+        <SearcherDialog open onClose={() => setShowSearcher(false)} />
+      </Show>
+      <Show when={showTools()}>
+        <ToolsDialog open initialPath={one() !== undefined ? Path.dirname(one()!.path) : ""} onClose={() => setShowTools(false)} />
+      </Show>
+      <LogDialog
+        open={showScriptOutput()}
+        title={L("MAIN_SQUIRREL_STANDARD_OUTPUT_DIALOG_TITLE")}
+        text={scriptOutput()}
+        fileName="script-output.txt"
+        onClear={clearScriptOutput}
+        onClose={() => setShowScriptOutput(false)}
+      />
       <MessageBoxHost />
     </div>
   );
