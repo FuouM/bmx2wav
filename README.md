@@ -1,10 +1,12 @@
 ﻿# BMX2WAV
 
-BMX2WAV is a Windows program that converts BMS files to WAV or OGG files.
+BMX2WAV converts BMS files to WAV or OGG files.
 
-> **BMX2WAV 3 (TypeScript):** a rewrite in TypeScript is under way next to the C++ sources, so the
-> converter runs anywhere. See [docs/typescript-port.md](docs/typescript-port.md) for the layout and
-> for where it behaves differently from 2.2.1.
+Version 3 is a rewrite in TypeScript: the converter runs in a browser window built with
+[SoulWindow](https://github.com/FuouM/soulwindow), or as the `bmx2wav` command, on any system.
+The original Windows program (BMX2WAV 2.2.1, C++) is in this repository's history up to commit
+`acf304d`. See [docs/typescript-port.md](docs/typescript-port.md) for where version 3 behaves
+differently from it.
 
 
 ## Features
@@ -20,52 +22,48 @@ BMX2WAV is a Windows program that converts BMS files to WAV or OGG files.
 - Volume adjustment (normalization) function
 - BMX2WAV Searcher for finding the BMS files you want to convert
 - Batch conversion functionality
-- Allows collaboration with other programs (e.g., MP3 conversion) after conversion
-- Equipped with extension features using Squirrel scripting
+- Allows collaboration with other programs (e.g., MP3 conversion) after conversion (command line)
+- Extension scripts in JavaScript
 - Localization support, currently supporting Japanese and English
 
 
 ## Directory Structure
 
 ```
-├─ttl
-├─tt_squirrel
-│ └─squirrel3 (http://www.squirrel-lang.org/)
-└─bmx2wav
-   └─ogg
-      ├─libogg(https://xiph.org/)
-      └─libvorbis(https://xiph.org/)
+├─packages
+│ ├─core      the converter: parsing, audio, mixing, parameters, scripting (no DOM or Node APIs)
+│ └─cli       the bmx2wav command
+├─app         the window (Solid 2, Vite, SoulWindow)
+├─lang        English and Japanese strings (english.rc, japanese.rc)
+├─scripts     gen-strings.mjs: builds the strings for the code from lang/
+└─docs        typescript-port.md
 ```
 
 
 ## Usage
 
-Run bmx2wav.exe and register BMS files by dragging and dropping them into the list. Select the registered BMS and press the conversion button to convert. The converted files will be saved in WAV or OGG format.
+Node 22.18 or later.
 
-To change the language, use the implemented language selection function in the application.
+```
+npm ci
+npm run dev                                         # the window, at http://localhost:5173
+node packages/cli/src/main.ts convert song.bms      # the command line
+```
+
+In the window, add a folder of BMS packages with Add folder (or drop folders on it), select a BMS and
+press Convert. The converted file is written next to the BMS as WAV or OGG (in Chrome and Edge), or
+kept for download (in other browsers). `npm run build` builds the window as static files in
+`app/dist` and bundles the command into `packages/cli/dist/bmx2wav.mjs`.
+
+To change the language, use Tools > Settings in the window, or `--lang` on the command line.
 
 
 ## Localization Instructions
 
-Translations are welcomed, to create a new language DLL, you will need the following tools:
-
-- Microsoft Visual Studio
-- Resource Compiler (rc.exe)
-- Linker (link.exe)
-
-And the following files:
-
-- lang/japanese.rc
-- string_table_id.h
-
-Execute the following commands:
-
-```
-rc.exe japanese.rc
-link.exe /DLL /NOENTRY /MACHINE:X64 japanese.res
-```
-
-Replace "japanese.rc" and "japanese.res" with the appropriate file names for the language you are adding.
+Translations are welcomed. The strings are in `lang/english.rc` and `lang/japanese.rc` (Shift_JIS).
+Edit them, or add a language next to them, then run `npm run strings` to rebuild
+`packages/core/src/i18n/strings.ts`. A new language also needs its code added in
+`scripts/gen-strings.mjs` and `packages/core/src/i18n/index.ts`.
 
 
 ## Links
