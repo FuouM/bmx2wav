@@ -2,7 +2,7 @@
 import "./setup-globals.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultParameter, NormalizeKind, type ConvertParameter } from "@bmx2wav/core";
+import { defaultParameter, NormalizeKind, StemMode, type ConvertParameter } from "@bmx2wav/core";
 import { wav } from "../../packages/core/test/helpers.ts";
 import { FakeDir, FakeFile } from "./fake-handles.ts";
 import { fs, downloads, clearDownloads } from "../src/store.ts";
@@ -44,6 +44,23 @@ test("a conversion writes into a folder it may write to", async () => {
   assert.equal(new TextDecoder().decode(out.data.subarray(0, 4)), "RIFF");
   assert.match(run.log(), /song\.wav/);
   assert.match(run.message(), /\d\.\d\d sec/);
+});
+
+test("stems go into a <name>_stems folder next to the output", async () => {
+  const dir = folder("StemsRoot", "#BPM 120\n#WAV01 hit.wav\n#00101:01\n#00111:01\n");
+  fs.addDirectoryHandle(dir as unknown as FileSystemDirectoryHandle);
+  const writable = await fs.requestWrite(["/StemsRoot/song/song.bms"]);
+  const run = new ConversionRun(parameter("/StemsRoot/song/song.bms", { stemMode: StemMode.Keys }), writable);
+  await run.run(async () => {});
+  assert.equal(run.result(), "Success");
+  assert.deepEqual(run.stems(), [
+    { path: "/StemsRoot/song/song_stems/song_bgm.wav", where: "folder" },
+    { path: "/StemsRoot/song/song_stems/song_keys.wav", where: "folder" },
+  ]);
+  assert.deepEqual(run.output(), { path: "/StemsRoot/song/song.wav", where: "folder" });
+  const stems = (dir.children.get("song") as FakeDir).children.get("song_stems") as FakeDir;
+  assert.deepEqual([...stems.children.keys()].sort(), ["song_bgm.wav", "song_keys.wav"]);
+  assert.equal(run.stages.after().status, "done");
 });
 
 test("a read-only folder keeps the output for download, and the log goes there too", async () => {

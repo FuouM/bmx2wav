@@ -141,6 +141,13 @@ export function ConverterDialog(props: ConverterDialogProps) {
                 </Banner>
               )}
             </Show>
+            <Show when={run().stems().length > 0}>
+              <Banner tone={run().stems().every((s) => s.where === "folder") ? "ok" : "info"} icon="collection">
+                {run().stems().every((s) => s.where === "folder")
+                  ? A("stemsWritten", run().stems().length, Path.dirname(run().stems()[0]!.path))
+                  : A("stemsKept", run().stems().length)}
+              </Banner>
+            </Show>
             <Show when={wave()}>
               {(w) => (
                 <GroupBox title={L("CONVERT_PLAY_WAV_BUTTON")}>

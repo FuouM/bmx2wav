@@ -528,6 +528,8 @@ STRINGTABLE
   RSID_STR_MSG_C_OUTPUT_TO_FILE_START            "ファイル出力: 開始"
   RSID_STR_MSG_C_OUTPUT_TO_FILE_END              "ファイル出力: 完了"
   RSID_STR_MSG_C_OUTPUT_FILE                     "出力ファイル : "
+  RSID_STR_MSG_C_STEM_MODE                       "ステム : %s ; %d ファイル"
+  RSID_STR_MSG_C_STEM_FILE                       "ステム出力ファイル (%s) : "
   RSID_STR_MSG_C_OUTPUT_TO_FILE_NO_OUTPUT_NOTICE "出力が指定されていないのでファイルには出力されませんでした。"
   RSID_STR_MSG_C_OUTPUT_TO_FILE_NO_OUTPUT_END    "ファイル出力: 完了: ファイル未出力"
   RSID_STR_MSG_C_PROCESSING_TIME                 "変換時間 : %.2f second."

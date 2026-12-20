@@ -122,6 +122,22 @@ const APP_STRINGS = {
   oggQuality: { en: "Ogg quality (-0.1 to 1.0)", ja: "Ogg の品質（-0.1～1.0）" },
   run: { en: "Run", ja: "実行" },
   forgetScripts: { en: "Forget script files", ja: "スクリプトファイルを解除" },
+  stems: { en: "Stems", ja: "ステム" },
+  stemMode: { en: "Also write stems", ja: "ステムも書き出す" },
+  stemNone: { en: "No stems", ja: "書き出さない" },
+  stemKeys: { en: "Background / keys", ja: "BGM / 鍵盤" },
+  stemPlayers: { en: "Background / 1P / 2P", ja: "BGM / 1P / 2P" },
+  stemLanes: { en: "One per key lane", ja: "レーンごと" },
+  stemFileNames: { en: "By sound file name", ja: "音声ファイル名ごと" },
+  stemSounds: { en: "By how the sounds sound (a guess)", ja: "音の特徴ごと（推定）" },
+  stemSoundGroups: { en: "Groups", ja: "グループ数" },
+  stemHelp: {
+    en: "A BMS says where each sound is played, not what instrument it is. Background, players and lanes split the chart exactly. File names only help when the sound files have names. Sounds groups by length and brightness, which is a guess. Stems go into a \"<name>_stems\" folder next to the output and add up to the mix.",
+    ja: "BMS には音をどこで鳴らすかは書かれていますが、楽器の種類は書かれていません。BGM・プレイヤー・レーンは譜面どおりに正確に分けます。ファイル名は音声ファイルに名前がある場合だけ役立ちます。音の特徴は長さや明るさで分ける推定です。ステムは出力の隣の「<名前>_stems」フォルダに書き出され、足すとミックスになります。",
+  },
+  stemsWritten: { en: "%d stems written to %s", ja: "%d 個のステムを %s に書き込みました" },
+  stemsKept: { en: "%d stems kept in the browser for download", ja: "%d 個のステムをダウンロード用にブラウザに保持しました" },
+  stemProgress: { en: "Stem %d / %d: %s", ja: "ステム %d / %d: %s" },
   scriptsLoaded: { en: "Script files in use: %s", ja: "使用中のスクリプト: %s" },
 } as const satisfies Record<string, Record<Language, string>>;
 

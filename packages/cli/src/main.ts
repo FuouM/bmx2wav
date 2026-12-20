@@ -34,6 +34,8 @@ import {
   TEMPLATE_FUNCTIONS,
   type Language,
   type FileSystem,
+  STEM_MODE_NAMES,
+  stemModeFromString,
 } from "@bmx2wav/core";
 import { NodeFileSystem } from "./node-fs.ts";
 import { ArchiveAwareFileSystem } from "./archives.ts";
@@ -61,6 +63,11 @@ Convert options:
   --set Key=Value          set one INI key, e.g. --set NormalizeKind=Peak (repeatable)
   -o, --output <template>  output file template, e.g. "%change_auto_extension%{%input%}%"
   --ogg, --wav             output format; --quality <-0.1..1.0> for Ogg
+  --stems <mode>           also write stems into "<name>_stems/": keys (background / keys),
+                           players (background / 1P / 2P), lanes (one per key lane),
+                           filenames (by #WAV file name), sounds (by how the sounds sound;
+                           a guess, not instruments), none. See docs/stems.md
+  --stem-groups <n>        how many groups "sounds" makes (default 6)
   --script <file.js>       script module (default export receives the bmx2wav API)
   --log <file>             append the detailed log to a file
   -q, --quiet              print only the summary
@@ -104,6 +111,18 @@ async function loadParameter(p: Parsed): Promise<ConvertParameter> {
   if (flag(p, "wav")) parameter.outputAsOgg = false;
   const quality = last(p, "quality");
   if (quality !== undefined) parameter.oggBaseQuality = Number(quality);
+  const stems = last(p, "stems");
+  if (stems !== undefined) {
+    const mode = stemModeFromString(stems);
+    if (mode === undefined) throw new UsageError(`--stems takes ${STEM_MODE_NAMES.map((n) => n.toLowerCase()).join(", ")}`);
+    parameter.stemMode = mode;
+  }
+  const groups = last(p, "stem-groups");
+  if (groups !== undefined) {
+    const n = Number(groups);
+    if (!Number.isInteger(n) || n < 1 || n > 64) throw new UsageError("--stem-groups takes a whole number from 1 to 64");
+    parameter.stemSoundGroups = n;
+  }
   const script = last(p, "script");
   if (script !== undefined) {
     parameter.useScriptFile = true;
@@ -189,7 +208,8 @@ async function cmdConvert(p: Parsed): Promise<number> {
       const converter = await convertOne({ ...base, inputFilePath: input }, quiet, files);
       const result = converter.result;
       if (result !== "Success") worst = Math.max(worst, result === "WithError" ? 1 : 2);
-      const written = converter.outputFilePath === "" || converter.isAborted ? "" : ` -> ${zip !== undefined ? files.zipName(converter.outputFilePath) : files.redirect(converter.outputFilePath)}`;
+      const stemNote = converter.stems.length > 0 ? ` (+${converter.stems.length} stems)` : "";
+      const written = converter.outputFilePath === "" || converter.isAborted ? "" : ` -> ${zip !== undefined ? files.zipName(converter.outputFilePath) : files.redirect(converter.outputFilePath)}${stemNote}`;
       rows.push([input, result + written, errorLevelToString(converter.mostSeriousErrorLevel)]);
       if (!quiet && inputs.length > 1) io.out("\n");
     }
@@ -307,7 +327,7 @@ function printTable(header: string[], rows: string[][]): void {
 class UsageError extends Error {}
 
 export async function main(argv: string[]): Promise<number> {
-  const valued = new Set(["param", "set", "output", "quality", "script", "log", "lang", "out", "method", "group", "write", "input", "volume", "zip", "name-encoding"]);
+  const valued = new Set(["param", "set", "output", "quality", "script", "log", "lang", "out", "method", "group", "write", "input", "volume", "stems", "stem-groups", "zip", "name-encoding"]);
   const p = parseArgs(argv, valued, { p: "param", o: "output", q: "quiet", h: "help" });
   const lang = last(p, "lang");
   setLanguage(lang === "ja" || lang === "en" ? (lang as Language) : detectLanguage(process.env.LC_ALL ?? process.env.LANG));

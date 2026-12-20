@@ -124,6 +124,7 @@ or could not apply outside Windows:
 - **Never overwrite** — the original's numbering for a free file name lived in its TTL library, which is not in this repository; the port uses `name(2).wav`, `name(3).wav` and so on.
 - **Default output template** — a new parameter writes `<bms name>.wav` next to the BMS (`%change_auto_extension%{%input%}%`); the original's built-in default was empty (nothing written until a template was set).
 - **Scripting** — Squirrel scripts are replaced by JavaScript modules with the same hooks (`callbacks`, column groups, entry processors, display filters). See `packages/core/src/script.ts`.
+- **Stems** are new in the port (`StemMode` and `StemSoundGroups` in the INI; the original ignores both keys). See [stems.md](stems.md).
 - **Memory limit** — "usable memory" is checked only where the host can measure memory (Node); a browser has no reliable measure.
 
 ## Not verified here

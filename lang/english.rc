@@ -528,6 +528,8 @@ STRINGTABLE
   RSID_STR_MSG_C_OUTPUT_TO_FILE_START            "output to file: start"
   RSID_STR_MSG_C_OUTPUT_TO_FILE_END              "output to file: completed"
   RSID_STR_MSG_C_OUTPUT_FILE                     "output file : "
+  RSID_STR_MSG_C_STEM_MODE                       "stems : %s ; %d files"
+  RSID_STR_MSG_C_STEM_FILE                       "stem file (%s) : "
   RSID_STR_MSG_C_OUTPUT_TO_FILE_NO_OUTPUT_NOTICE "No output specified, no output to file."
   RSID_STR_MSG_C_OUTPUT_TO_FILE_NO_OUTPUT_END    "output to file: completed: not output to file"
   RSID_STR_MSG_C_PROCESSING_TIME                 "conversion time : %.2f second."

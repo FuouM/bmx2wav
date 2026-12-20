@@ -19,6 +19,7 @@ import { encodeWav } from "../audio/wav-writer.ts";
 import { encodeOgg, type OggEncoder, wasmOggDecoder, wasmOggEncoder } from "../audio/ogg.ts";
 import { ConvertError, Errors } from "./errors.ts";
 import { type ConvertParameter, NormalizeKind } from "./parameter.ts";
+import { planStems, StemMode, type StemPlan } from "./stems.ts";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -34,6 +35,27 @@ export interface ConverterHost {
   yieldNow?: () => Promise<void>;
   /** Writes the output file. Defaults to fs.writeFile. */
   writeOutput?: (path: string, data: Uint8Array) => Promise<void>;
+  /** Writes a stem file. Defaults to writeOutput. */
+  writeStem?: (path: string, data: Uint8Array) => Promise<void>;
+}
+
+/** The full mix's length before trimming, which every stem is padded to. */
+interface MixLayout {
+  length: number;
+}
+
+/** What the adjust stage did to the full mix, repeated on each stem so they still add up to it. */
+interface AffectRecord {
+  /** The front-silence cut, as Wave.trim's start and end; undefined when nothing was cut. */
+  frontTrim: [number, number] | undefined;
+  /** Normalize ratio times the volume. */
+  gain: number;
+}
+
+/** A stem file the conversion wrote. */
+export interface WrittenStem {
+  name: string;
+  path: string;
 }
 
 /** The original's converter callbacks, all optional and all allowed to be async. */
@@ -66,6 +88,12 @@ export interface ConverterCallbacks {
   /** Mixing progress, 0 to 1 (new in the port, for progress bars). */
   mixinProgress?: (c: Converter, fraction: number) => MaybePromise<void>;
   completeNormalize?: (c: Converter, ratio: number) => MaybePromise<void>;
+  /** Returns the path of a stem file. Undefined keeps the default (see stemFilePath). */
+  decideStemFilePath?: (c: Converter, stemName: string) => MaybePromise<string | undefined>;
+  /** Called before each stem is mixed, with its place in the list (new in the port). */
+  stemStart?: (c: Converter, stemName: string, index: number, total: number) => MaybePromise<void>;
+  /** A stem file was written. */
+  stemWritten?: (c: Converter, stemName: string, path: string) => MaybePromise<void>;
   afterProcess?: (c: Converter) => MaybePromise<void>;
   aborted?: (c: Converter, userAbort: boolean) => MaybePromise<void>;
   /** Every error and note, including the parser's. */
@@ -96,6 +124,10 @@ export class Converter {
   readonly waveTable = new Map<Word, Wave>();
   wave: Wave | undefined;
   readonly errors: ConvertError[] = [];
+  /** The stem grouping used for this conversion, when stems were asked for. */
+  stemPlan: StemPlan | undefined;
+  /** Stem files written so far. */
+  readonly stems: WrittenStem[] = [];
   mostSeriousErrorLevel: ErrorLevel = ErrorLevel.None;
   abortedMessage: string | undefined;
   isAborted = false;
@@ -107,6 +139,10 @@ export class Converter {
   private needToAbortImmediately = false;
   private needToAbortDelay = false;
   private temporaryAudioFilePath = "";
+  /** The tempo from the header, where every mixing pass starts. */
+  private initialBpm = 120.0;
+  private mixLayout: MixLayout | undefined;
+  private affectRecord: AffectRecord = { frontTrim: undefined, gain: 1 };
 
   constructor(parameter: ConvertParameter, host: ConverterHost, callbacks: ConverterCallbacks = {}) {
     this.parameter = parameter;
@@ -208,6 +244,10 @@ export class Converter {
     this.waveTable.clear();
     this.wave = undefined;
     this.errors.length = 0;
+    this.stemPlan = undefined;
+    this.stems.length = 0;
+    this.mixLayout = undefined;
+    this.affectRecord = { frontTrim: undefined, gain: 1 };
     this.mostSeriousErrorLevel = ErrorLevel.None;
     this.startTime = this.now();
     this.correctionTime = 0;
@@ -321,6 +361,7 @@ export class Converter {
         }
       }
     }
+    this.initialBpm = this.bpm;
     const lnobj = data.headers.get("LNOBJ");
     if (lnobj !== undefined) {
       if (lnobj.length !== 2 || !canConstructAsWord(lnobj) || word(lnobj) === 0) {
@@ -382,16 +423,37 @@ export class Converter {
   }
 
   private async mixinWaves(): Promise<void> {
+    const result = await this.mixPass(undefined);
+    this.wave = result.wave;
+    this.mixLayout = result.layout;
+    await this.callbacks.mixinProgress?.(this, 1);
+  }
+
+  /**
+   * One pass over the chart. With `select`, only the objects it accepts are mixed and nothing is
+   * reported (a stem); without, everything is mixed and errors are raised (the full mix). Every pass
+   * walks the same tempo changes and cut-offs, so the stems add up to the full mix exactly.
+   */
+  private async mixPass(select: ((channel: Word, object: Word) => boolean) | undefined): Promise<{ wave: Wave; layout: MixLayout }> {
     const p = this.parameter;
     const data = this.bmsData!;
+    const report = select === undefined;
+    const raise = async (e: ConvertError) => {
+      if (report) await this.raise(e);
+    };
+    const note = async (m: string) => {
+      if (report) await this.note(m);
+    };
     const lastUsed = new Float64Array(WORD_MAX_COUNT);
     for (const [n, wave] of this.waveTable) lastUsed[n] = -wave.positiveLength;
+    // Whether the last time each sound started, it went into this pass's mix (for the cut-off).
+    const lastSelected = new Uint8Array(WORD_MAX_COUNT);
     const onLongNote = new Map<Word, ObjectWithLocation>();
     const convertStart = p.convertStartBarNumber;
     // The original took max(end bar, last bar with objects), so a smaller end bar did nothing.
     const convertEnd = Math.min(Math.max(0, p.convertEndBarNumber), BAR_MAX_VALUE);
     const out = new Wave();
-    this.wave = out;
+    let bpm = this.initialBpm;
     let wavePosition = 0.0;
     const UNSET = 4294967295;
     let trimStart = UNSET;
@@ -415,7 +477,7 @@ export class Converter {
                 onLongNote.set(channel.number, { barNumber, channelNumber: channel.number, objectNumber: value });
               } else {
                 if (value !== open.objectNumber) {
-                  await this.raise(Errors.longNoteInvalidEnclose(open, { barNumber, channelNumber: channel.number, objectNumber: value }));
+                  await raise(Errors.longNoteInvalidEnclose(open, { barNumber, channelNumber: channel.number, objectNumber: value }));
                 }
                 onLongNote.delete(channel.number);
                 continue;
@@ -426,88 +488,110 @@ export class Converter {
             } else {
               const sound = this.waveTable.get(value);
               if (sound === undefined) {
-                await this.raise(Errors.notEntriedWavWasUsed({ barNumber, channelNumber: channel.number, objectNumber: value }));
+                await raise(Errors.notEntriedWavWasUsed({ barNumber, channelNumber: channel.number, objectNumber: value }));
               } else {
-                // The same sound again before it ended: cut the earlier one off here.
-                if (p.cancelAtResounding && at - lastUsed[value]! < sound.positiveLength) {
+                const selected = select === undefined || select(channel.number, value);
+                // The same sound again before it ended: cut the earlier one off here (in the mix that has it).
+                if (p.cancelAtResounding && at - lastUsed[value]! < sound.positiveLength && (report || lastSelected[value] === 1)) {
                   out.deductAt(at, sound, at - lastUsed[value]!);
                 }
-                out.mixinAt(at, sound);
+                if (selected) out.mixinAt(at, sound);
                 lastUsed[value] = at;
+                lastSelected[value] = selected ? 1 : 0;
               }
             }
           } else if (channel.isBpmChange) {
             const v = parseInteger(wordToString(value), 16);
             if (v === undefined) {
-              await this.raise(Errors.invalidBpmChange(barNumber, value));
-              await this.note(t("MSG_C_TREAT_BPM_AS_NOT_CHANGED_WITH_NUMBER", barNumber));
+              await raise(Errors.invalidBpmChange(barNumber, value));
+              await note(t("MSG_C_TREAT_BPM_AS_NOT_CHANGED_WITH_NUMBER", barNumber));
             } else {
-              this.bpm = v;
+              bpm = v;
             }
           } else if (channel.isExtendedBpmChange) {
             const v = this.extendedBpmTable.get(value);
             if (v === undefined) {
-              await this.raise(Errors.extendedBpmEntryNotExist(barNumber, value));
-              await this.note(t("MSG_C_TREAT_BPM_AS_NOT_CHANGED_WITH_NUMBER_OBJECT", barNumber, wordToString(value)));
+              await raise(Errors.extendedBpmEntryNotExist(barNumber, value));
+              await note(t("MSG_C_TREAT_BPM_AS_NOT_CHANGED_WITH_NUMBER_OBJECT", barNumber, wordToString(value)));
             } else {
-              this.bpm = v;
+              bpm = v;
             }
           } else if (channel.isStopSequence) {
             const v = this.stopSequenceTable.get(value);
             if (v === undefined) {
-              await this.raise(Errors.stopSequenceEntryNotExist(barNumber, value));
-              await this.note(t("MSG_C_TREAT_STOP_SEQUENCE_AS_NOTHING", barNumber, wordToString(value)));
+              await raise(Errors.stopSequenceEntryNotExist(barNumber, value));
+              await note(t("MSG_C_TREAT_STOP_SEQUENCE_AS_NOTHING", barNumber, wordToString(value)));
             } else {
               stop = v;
             }
           }
         }
-        wavePosition += ((FREQUENCY * 60) / this.bpm / (bar.resolution / 4.0)) * bar.ratio;
-        if (stop !== 0.0) wavePosition += ((FREQUENCY * 60) / this.bpm) * ((stop / 192.0) * 4.0);
+        if (report) this.bpm = bpm;
+        wavePosition += ((FREQUENCY * 60) / bpm / (bar.resolution / 4.0)) * bar.ratio;
+        if (stop !== 0.0) wavePosition += ((FREQUENCY * 60) / bpm) * ((stop / 192.0) * 4.0);
       }
       if (barNumber === p.trimingEndBarNumber) trimEnd = Math.trunc(wavePosition);
       if (barNumber <= lastObjectBar && barNumber % 8 === 0) {
         this.checkAbort();
-        await this.callbacks.mixinProgress?.(this, lastObjectBar === 0 ? 1 : barNumber / lastObjectBar);
+        if (report) await this.callbacks.mixinProgress?.(this, lastObjectBar === 0 ? 1 : barNumber / lastObjectBar);
         await this.host.yieldNow?.();
       }
     }
-    for (const open of onLongNote.values()) {
-      if (open.objectNumber !== 0) await this.raise(Errors.longNoteNotEnclosed(open));
+    if (report) {
+      for (const open of onLongNote.values()) {
+        if (open.objectNumber !== 0) await this.raise(Errors.longNoteNotEnclosed(open));
+      }
     }
+    // A stem is as long as the full mix before trimming, so every file lines up from the same start.
+    const length = report ? out.positiveLength : this.mixLayout!.length;
+    out.extendTo(length);
     if (p.doTriming) {
-      const start = Math.min(out.positiveLength, trimStart);
-      const end = Math.min(out.positiveLength, trimEnd);
+      const start = Math.min(length, trimStart);
+      const end = Math.min(length, trimEnd);
       if (start < end) out.trim(start, end);
     }
-    await this.callbacks.mixinProgress?.(this, 1);
+    return { wave: out, layout: { length } };
   }
 
   private async affectWave(): Promise<void> {
     const p = this.parameter;
     const wave = this.wave!;
-    if (p.removeFrontSilence) wave.trimFrontSilence();
+    let frontTrim: [number, number] | undefined;
+    if (p.removeFrontSilence) frontTrim = wave.trimFrontSilence();
     if (p.insertFrontSilence) wave.insertFrontSilenceBySecond(p.insertFrontSilenceSecond);
+    let ratio = 1.0;
     switch (p.normalizeKind) {
       case NormalizeKind.Peak:
-        await this.call("completeNormalize", wave.peakNormalize());
+        ratio = wave.peakNormalize();
+        await this.call("completeNormalize", ratio);
         break;
       case NormalizeKind.Average:
-        await this.call("completeNormalize", wave.averageNormalize());
+        ratio = wave.averageNormalize();
+        await this.call("completeNormalize", ratio);
         break;
       case NormalizeKind.Default:
       case NormalizeKind.Over:
-        await this.call("completeNormalize", wave.overNormalize(p.normalizeOverPpm * 0.000001));
+        ratio = wave.overNormalize(p.normalizeOverPpm * 0.000001);
+        await this.call("completeNormalize", ratio);
         break;
       default:
         break;
     }
     if (p.volume !== 100) wave.changeVolume(p.volume / 100.0);
+    this.affectRecord = { frontTrim, gain: ratio * (p.volume / 100.0) };
+  }
+
+  /** The same cut, silence and gain as the full mix got, so stems keep its timing and level. */
+  private affectStem(wave: Wave): void {
+    const p = this.parameter;
+    const { frontTrim, gain } = this.affectRecord;
+    if (frontTrim !== undefined) wave.trim(frontTrim[0], frontTrim[1]);
+    if (p.insertFrontSilence) wave.insertFrontSilenceBySecond(p.insertFrontSilenceSecond);
+    if (gain !== 1) wave.changeVolume(gain);
   }
 
   /** The finished wave as file bytes, in the format the parameter asks for. */
-  async encode(): Promise<Uint8Array> {
-    const wave = this.wave ?? new Wave();
+  async encode(wave: Wave = this.wave ?? new Wave()): Promise<Uint8Array> {
     if (this.parameter.outputAsOgg) return encodeOgg(wave, this.parameter.oggBaseQuality, this.host.oggEncoder ?? wasmOggEncoder);
     return encodeWav(wave);
   }
@@ -524,6 +608,41 @@ export class Converter {
     } catch (e) {
       await this.raise(Errors.outputFileAccess(path, errorText(e)));
       throw new ConverterAbort(t("MSG_OUTPUT_FILE_ACCESS_ERROR", path, errorText(e)));
+    }
+    await this.outputStems();
+  }
+
+  /**
+   * Writes one file per stem when the parameter asks for stems. Each stem is mixed, adjusted, encoded
+   * and written on its own, so only one extra wave is in memory at a time.
+   */
+  private async outputStems(): Promise<void> {
+    const p = this.parameter;
+    if (p.stemMode === StemMode.None || this.outputFilePath === "" || this.mixLayout === undefined) return;
+    const plan = planStems({ mode: p.stemMode, bmsData: this.bmsData!, waveTable: this.waveTable, inputPath: p.inputFilePath, soundGroups: p.stemSoundGroups });
+    this.stemPlan = plan;
+    if (plan === undefined) return;
+    const write = this.host.writeStem ?? this.host.writeOutput ?? this.host.fs.writeFile?.bind(this.host.fs);
+    for (let index = 0; index < plan.names.length; index += 1) {
+      const name = plan.names[index]!;
+      await this.call("stemStart", name, index, plan.names.length);
+      const { wave } = await this.mixPass((channel, object) => plan.stemOf(channel, object) === index);
+      this.affectStem(wave);
+      const decided = await this.callbacks.decideStemFilePath?.(this, name);
+      this.checkAbort();
+      let path = decided ?? stemFilePath(this.outputFilePath, name);
+      if (decided === undefined && p.neverOverwriteOutputFile) path = await Path.nonExistingPath(path, (x) => this.host.fs.exists(x));
+      if (path === "") continue;
+      try {
+        if (write === undefined) throw new Error("This file source cannot be written to.");
+        await write(path, await this.encode(wave));
+      } catch (e) {
+        await this.raise(Errors.outputFileAccess(path, errorText(e)));
+        continue;
+      }
+      this.stems.push({ name, path });
+      await this.call("stemWritten", name, path);
+      await this.host.yieldNow?.();
     }
   }
 
@@ -551,4 +670,18 @@ export class Converter {
     if (f !== undefined) await f(this, ...args);
     this.checkAbort();
   }
+}
+
+/**
+ * Where a stem goes by default: a "<name>_stems" folder next to the output, with files named
+ * "<name>_<stem>.<ext>" so they stay apart when downloaded. "song.wav" and "bgm" give
+ * "song_stems/song_bgm.wav".
+ */
+export function stemFilePath(outputPath: string, stemName: string): string {
+  const ext = Path.extension(outputPath);
+  const base = ext === "" ? outputPath : Path.removeExtension(outputPath);
+  const name = Path.basename(base);
+  const dir = Path.dirname(outputPath);
+  const folder = Path.join(dir, `${name}_stems`);
+  return Path.join(folder, ext === "" ? `${name}_${stemName}` : `${name}_${stemName}.${ext}`);
 }

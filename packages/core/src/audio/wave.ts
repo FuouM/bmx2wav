@@ -287,14 +287,19 @@ export class Wave {
     this.opposite = o;
   }
 
-  /** Drops leading silence. */
-  trimFrontSilence(): void {
+  /** Drops leading silence. Returns the trim range used (to repeat it on another wave), if any. */
+  trimFrontSilence(): [number, number] | undefined {
     let start = this.frontPosition;
     while (start < this.positiveLength) {
       if (this.left(start) !== 0 || this.right(start) !== 0) break;
       start += 1;
     }
-    if (start < this.positiveLength - 1) this.trim(start, this.positiveLength - 1);
+    if (start < this.positiveLength - 1) {
+      const range: [number, number] = [start, this.positiveLength - 1];
+      this.trim(range[0], range[1]);
+      return range;
+    }
+    return undefined;
   }
 
   insertFrontSilence(length: number): void {
