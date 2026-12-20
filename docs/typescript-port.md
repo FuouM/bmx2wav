@@ -1,7 +1,9 @@
 # The TypeScript port
 
-BMX2WAV 3 is a TypeScript rewrite of the C++ program in this repository. The C++ sources stay where
-they are as the reference; the port lives beside them:
+BMX2WAV 3 is a TypeScript rewrite of the C++ program BMX2WAV 2.2.1. The C++ sources were removed
+from the tree once the port was merged; they are in the repository's history up to commit `acf304d`.
+The original's English and Japanese strings stay in `lang/`, because the port's messages are built
+from them. The layout:
 
 | Folder | What it is |
 |---|---|
