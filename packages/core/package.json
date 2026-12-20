@@ -1,0 +1,14 @@
+{
+  "name": "@bmx2wav/core",
+  "version": "3.0.0-alpha.1",
+  "description": "BMS / BMSON to WAV or Ogg conversion: a TypeScript port of BMX2WAV.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@wasm-audio-decoders/ogg-vorbis": "^0.1.20",
+    "wasm-media-encoders": "^0.7.0"
+  }
+}

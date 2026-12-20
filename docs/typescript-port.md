@@ -1,0 +1,39 @@
+# The TypeScript port
+
+BMX2WAV 3 is a TypeScript rewrite of the C++ program in this repository. The C++ sources stay where
+they are as the reference; the port lives beside them:
+
+| Folder | What it is |
+|---|---|
+| `packages/core` | The engine: BMS and BMSON parsing, `#RANDOM`, the WAV/Ogg readers and resamplers, mixing, normalizing, WAV/Ogg writing, the output file template, convert parameters (the original INI format), scripting and list columns. No DOM or Node APIs, so it runs in a browser, a worker or Node. |
+| `scripts/gen-strings.mjs` | Builds `packages/core/src/i18n/strings.ts` (English and Japanese) from `lang/english.rc` and `lang/japanese.rc`, so the messages are the original's. Run `npm run strings` after editing the `.rc` files. |
+
+`npm ci && npm run check` type-checks and runs the tests (Node 22.18 or later runs the `.ts` files directly).
+
+## Where the port behaves differently
+
+The port follows the C++ code closely, down to the resampling filter, the 32-bit internal sample
+range, the `>> 16` when writing 16-bit output and the order errors are reported in. These are the
+places it deliberately does something else, each because the original produced wrong output, crashed,
+or could not apply outside Windows:
+
+- **WAV playing range end bar** — the original used `max(end bar, last bar with objects)`, so a smaller end bar did nothing. The end bar now limits the conversion.
+- **Bar length change** — `#xxx02` with an unreadable value was accepted with an uninitialised ratio (`!parsed && ratio <= 0`); an unreadable or non-positive ratio is now the "invalid bar length change" error.
+- **BMSON note positions** — a bar's resolution grew to `lcm(resolution, gcd(length, offset))`, which put notes that are not on the bar's beat grid slightly early. It now grows to `lcm(resolution, length / gcd(length, offset))`, the smallest exact one. Duplicate BMSON bar lines are merged instead of making a zero-length bar.
+- **BMSON numbers** — BPM, STOP and similar values were written with six significant digits (`133.3333` became `133.333`, which drifts); they keep full precision.
+- **BMSON to BMS** — 2P lanes (9 to 16) went to wrong channels and long notes never became `51`–`69` channels; both are fixed. Identical sound slices now share one WAV (the original compared them by pointer, so every object got its own file and large charts ran out of `ZZ`). A continuation note after its sound has ended no longer stops the conversion. The `.bms` is written in Shift_JIS as before.
+- **Few-sample normalize on silence** divided by zero; it now leaves the volume alone. A disposal rate of 0 ppm normalizes to the peak.
+- **Audio files** — the file's own signature decides WAV or Ogg (BMS packages often hold Ogg data in `.wav` files; the original went by the extension only). WAV files in `WAVE_FORMAT_EXTENSIBLE`, 32-bit integer and 32-bit float are read, a data chunk cut short is read as far as it goes, and an odd-sized chunk's pad byte is skipped. A one-sample file at an unusual rate, or an empty file, makes an empty sound instead of reading out of bounds.
+- **`#LNOBJ` with a value that is not a word** made the original throw; it is now only the "invalid LNOBJ" error.
+- **File names** — paths accept `/` and `\` and file lookups ignore letter case, as Windows does. With "Remove characters that cannot be used as file paths" on, `/` and `\` are removed from `%header%(...)` values rather than from the whole path, because `/` is a separator here.
+- **Never overwrite** — the original's numbering for a free file name lived in its TTL library, which is not in this repository; the port uses `name(2).wav`, `name(3).wav` and so on.
+- **Default output template** — a new parameter writes `<bms name>.wav` next to the BMS (`%change_auto_extension%{%input%}%`); the original's built-in default was empty (nothing written until a template was set).
+- **Scripting** — Squirrel scripts are replaced by JavaScript modules with the same hooks (`callbacks`, column groups, entry processors, display filters). See `packages/core/src/script.ts`.
+- **Memory limit** — "usable memory" is checked only where the host can measure memory (Node); a browser has no reliable measure.
+
+## Not verified here
+
+Everything above is covered by unit tests on synthetic charts and sounds (see `packages/core/test`).
+Nothing has been compared sample for sample against the Windows build of BMX2WAV 2.2.1, and no real
+BMS packages were converted, because neither the Windows program nor a song library was available
+where this was written.

@@ -6,3 +6,8 @@
 /memo.txt
 /for_man_upload.rb
 /for_upload.rb
+
+# TypeScript port
+node_modules/
+dist/
+*.tsbuildinfo
