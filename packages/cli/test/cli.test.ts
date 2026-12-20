@@ -44,6 +44,21 @@ test("convert writes the output next to the BMS and prints the original's log", 
   assert.ok(fs.existsSync(path.join(dir, "Song", "a(2).wav")));
 });
 
+test("convert --stems writes one file per stem into <name>_stems", async () => {
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), "bmx2wav-stems-"));
+  fs.mkdirSync(path.join(own, "Stems"));
+  fs.writeFileSync(path.join(own, "Stems", "s.bms"), "#BPM 120\n#WAV01 hit.wav\n#00101:01\n#00111:01\n#00126:01\n");
+  fs.writeFileSync(path.join(own, "Stems", "hit.wav"), wav([[1000, 2000, 1000]]));
+  const [code, out] = await run("convert", path.join(own, "Stems", "s.bms"), "--lang", "en", "--stems", "players");
+  assert.equal(code, 0);
+  assert.match(out, /stems : Players ; 3 files/);
+  assert.match(out, /\(\+3 stems\)/);
+  for (const name of ["bgm", "1p", "2p"]) assert.ok(fs.existsSync(path.join(own, "Stems", "s_stems", `s_${name}.wav`)), name);
+  const [bad] = await run("convert", path.join(own, "Stems", "s.bms"), "-q", "--stems", "drums");
+  assert.equal(bad, 2);
+  fs.rmSync(own, { recursive: true, force: true });
+});
+
 test("convert with --set, --ogg and an after-process", async () => {
   const marker = path.join(dir, "after.txt");
   const [code] = await run(

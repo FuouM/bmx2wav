@@ -20,6 +20,8 @@ differently from it.
 - Supports BMSON
 - OGG input/output support
 - Volume adjustment (normalization) function
+- Stem export: background / keys, per player, per key lane, by file name, or grouped by sound
+  (see [docs/stems.md](docs/stems.md))
 - BMX2WAV Searcher for finding the BMS files you want to convert
 - Batch conversion functionality
 - Allows collaboration with other programs (e.g., MP3 conversion) after conversion (command line)
@@ -36,7 +38,7 @@ differently from it.
 ├─app         the window (Solid 2, Vite, SoulWindow)
 ├─lang        English and Japanese strings (english.rc, japanese.rc)
 ├─scripts     gen-strings.mjs: builds the strings for the code from lang/
-└─docs        typescript-port.md
+└─docs        typescript-port.md, stems.md
 ```
 
 
@@ -57,6 +59,9 @@ In the window, add a folder of BMS packages with Add folder (or drop folders on 
 press Convert. The converted file is written next to the BMS as WAV or OGG (in Chrome and Edge), or
 kept for download (in other browsers). `npm run build` builds the window as static files in
 `app/dist` and bundles the command into `packages/cli/dist/bmx2wav.mjs`.
+
+To write stems as well as the mix, pick a grouping under Stems on the Output page of the convert
+parameter, or pass `--stems keys` (or `players`, `lanes`, `filenames`, `sounds`) on the command line.
 
 To change the language, use Tools > Settings in the window, or `--lang` on the command line.
 

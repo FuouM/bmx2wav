@@ -8,6 +8,7 @@ import {
   parameterFromIni,
   parameterToIni,
   Path,
+  StemMode,
   TEMPLATE_FUNCTIONS,
   translateTemplatePath,
   type BmsData,
@@ -210,6 +211,29 @@ export function ParameterDialog(props: ParameterDialogProps) {
               <span class="ds-label">{L("PPS_OUTPUT_OUTPUT_FILE_EXAMPLE_RESULT")}</span>
               <output class="app-example ds-mono">{exampleResult() || " "}</output>
             </div>
+          </GroupBox>
+          <GroupBox title={A("stems")}>
+            {field(
+              A("stemMode"),
+              <Select
+                value={String(draft().stemMode)}
+                aria-label={A("stemMode")}
+                options={[
+                  { value: String(StemMode.None), label: A("stemNone") },
+                  { value: String(StemMode.Keys), label: A("stemKeys") },
+                  { value: String(StemMode.Players), label: A("stemPlayers") },
+                  { value: String(StemMode.Lanes), label: A("stemLanes") },
+                  { value: String(StemMode.FileNames), label: A("stemFileNames") },
+                  { value: String(StemMode.Sounds), label: A("stemSounds") },
+                ]}
+                onChange={(v) => set("stemMode", Number(v) as StemMode)}
+              />,
+            )}
+            {field(
+              A("stemSoundGroups"),
+              <NumericUpDown value={draft().stemSoundGroups} min={1} max={64} disabled={draft().stemMode !== StemMode.Sounds} onChange={(v) => set("stemSoundGroups", v)} />,
+            )}
+            <p class="ds-muted">{A("stemHelp")}</p>
           </GroupBox>
         </Show>
 

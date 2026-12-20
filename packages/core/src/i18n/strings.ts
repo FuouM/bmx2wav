@@ -203,6 +203,8 @@ export const STRINGS = {
   MSG_C_READ_AUDIO_FILES_END: { en: "Loading audio file: completed", ja: "音声ファイル読み込み: 完了" },
   MSG_C_READ_AUDIO_FILES_START: { en: "Loading audio file: start", ja: "音声ファイル読み込み: 開始" },
   MSG_C_REQUEST_TO_ABORT_BY_USER: { en: "User request to abort conversion.", ja: "ユーザによる変換の中断要求。" },
+  MSG_C_STEM_FILE: { en: "stem file (%s) : ", ja: "ステム出力ファイル (%s) : " },
+  MSG_C_STEM_MODE: { en: "stems : %s ; %d files", ja: "ステム : %s ; %d ファイル" },
   MSG_C_TREAT_BPM_AS_NOT_CHANGED_WITH_NUMBER: { en: "Suppose BPM change was not specified. Bar number : %d", ja: "BPM は変更されなかったとします。 小節番号 : %d" },
   MSG_C_TREAT_BPM_AS_NOT_CHANGED_WITH_NUMBER_OBJECT: { en: "Suppose BPM change was not specified. Bar number : %d ; Object : %s", ja: "BPM は変更されなかったとします。 小節番号 : %d ; オブジェクト : %s" },
   MSG_C_TREAT_EMPTY_FILE_AS_SPECIFIED_AS_WAV: { en: "Suppose WAV%s is given an empty audio file.", ja: "WAV%s には空の音声ファイルが指定されたとします。" },
