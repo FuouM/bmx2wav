@@ -9,14 +9,10 @@ export function setScriptUi(ui: ScriptUi): void {
   scriptUi = ui;
 }
 
-export async function importScript(path: string): Promise<{ default?: unknown }> {
-  const text = new TextDecoder().decode(await fs.readFile(path));
-  const url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
-  try {
-    return (await import(/* @vite-ignore */ url)) as { default?: unknown };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+async function importText(text: string): Promise<{ default?: unknown }> {
+  // A data: URL imports in browsers and in Node (tests), unlike a blob: URL.
+  const url = `data:text/javascript;charset=utf-8,${encodeURIComponent(text)}`;
+  return (await import(/* @vite-ignore */ url)) as { default?: unknown };
 }
 
 /** A script API over the added folders, with `callbacks` as the starting table. */
@@ -24,7 +20,12 @@ export function browserScriptApi(out: Output, callbacks: ScriptCallbacks, common
   return createScriptApi({ fs, out, callbacks, commonParameterName: commonName, ui: scriptUi });
 }
 
-/** Loads the script at `path` into `api`. */
+/** Loads the script at `path` (in an added folder) into `api`. */
 export async function runScriptFile(path: string, api: ScriptApi): Promise<void> {
-  await runScriptModule(await importScript(path), api);
+  await runScriptModule(await importText(new TextDecoder().decode(await fs.readFile(path))), api);
+}
+
+/** Runs script source text against `api`. */
+export async function runScriptText(text: string, api: ScriptApi): Promise<void> {
+  await runScriptModule(await importText(text), api);
 }

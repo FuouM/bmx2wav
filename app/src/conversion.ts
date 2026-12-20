@@ -19,6 +19,7 @@ import {
   type ConvertResult,
   type Output,
   type RandomTreeNode,
+  type ScriptCallbacks,
   type SessionHost,
 } from "@bmx2wav/core";
 import { fs, keepForDownload } from "./store.ts";
@@ -87,9 +88,13 @@ export class ConversionRun {
   /** Roots the user allowed writing to. */
   private readonly writableRoots: ReadonlySet<string>;
 
-  constructor(parameter: ConvertParameter, writableRoots: ReadonlySet<string>) {
+  /** Callbacks the window's scripts replaced; they go over the defaults, under the parameter's script. */
+  private readonly overrides: ScriptCallbacks;
+
+  constructor(parameter: ConvertParameter, writableRoots: ReadonlySet<string>, overrides: ScriptCallbacks = {}) {
     this.parameter = parameter;
     this.writableRoots = writableRoots;
+    this.overrides = overrides;
     const stages = {} as Record<StageKey, Accessor<StageState>>;
     const setters = {} as Record<StageKey, (s: StageState) => void>;
     for (const k of STAGES) {
@@ -191,7 +196,7 @@ export class ConversionRun {
       writeOutput: (path, data) => this.writeOutput(path, data),
     };
     const p = this.parameter;
-    const api = browserScriptApi(out, defaultScriptCallbacks(out, host), () => p.name);
+    const api = browserScriptApi(out, { ...defaultScriptCallbacks(out, host), ...this.overrides }, () => p.name);
     if (p.useScriptFile && p.scriptFilePath !== "") {
       try {
         await runScriptFile(p.scriptFilePath, api);

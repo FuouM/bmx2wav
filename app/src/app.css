@@ -250,6 +250,33 @@
     color: var(--sys-text-secondary);
   }
 
+  /* ── Searcher ── */
+  .app-searcher-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--sw-space-2) var(--sw-space-3);
+    margin-bottom: var(--sw-space-2);
+  }
+  .app-searcher-bar .app-field {
+    margin: 0;
+  }
+  .app-searcher-bar > .win-button,
+  .app-searcher-bar > .sw-check {
+    margin-bottom: 2px;
+  }
+  .app-searcher-list {
+    display: flex;
+    flex-direction: column;
+    height: 50vh;
+  }
+  .app-searcher-progress {
+    max-width: 50%;
+  }
+  .app-log--short {
+    height: 30vh;
+  }
+
   /* ── Phones: the list above, the folders below it. ── */
   [data-layout^="mobile"] .app-body {
     flex-direction: column-reverse;
