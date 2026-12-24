@@ -10,7 +10,7 @@ The window is built on [SoulWindow](https://github.com/FuouM/soulwindow), pinned
 - **z-index only from `--z-*`.**
 - **One layout switch.** The runtime's layout is on (`layout: "auto"`); style phones with `[data-layout^="mobile"]`.
 - **Use the existing primitive** before making a new one: `.win-button`, `.group-box`, `.ds-modal-*`, `.ds-segmented-switch`.
-- **Missing something?** Add it to SoulWindow first. If that is not possible right now, put it in `src/app.css` under `@layer app` with a `TODO(soulwindow):` comment (the list view and the context menu are such pieces today).
+- **Missing something?** Add it to SoulWindow first. If that is not possible right now, put it in `src/app.css` under `@layer app` with a `TODO(soulwindow):` comment (the list view is such a piece today).
 
 Solid components are Solid 2 (`solid-js` / `@solidjs/web` 2.x); read `node_modules/solid-js/CHEATSHEET.md`
 before writing one. The conversion logic stays in `@bmx2wav/core`; the app only drives it.

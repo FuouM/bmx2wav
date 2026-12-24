@@ -4,10 +4,6 @@
     height: 100vh;
     height: 100dvh;
   }
-  /* TODO(soulwindow): menu rows are one line high; a long label wrapped over the next row. */
-  .daw-menu-label {
-    white-space: nowrap;
-  }
   .app-toolbar {
     height: auto;
     min-height: var(--sw-header-h);
@@ -151,11 +147,6 @@
   .app-table tbody tr.is-current {
     background: var(--sys-highlight-bg);
     color: var(--sys-highlight-text);
-  }
-
-  /* ── Context menu: SoulWindow's menu pop-up placed at the pointer. ── */
-  .app-context-menu {
-    position: fixed;
   }
 
   /* ── Dialogs ── */
